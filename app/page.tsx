@@ -24,6 +24,8 @@ export default function Page() {
   const [s, setS] = useState<State | null>(null);
   const [view, setView] = useState<string>("Overview");
   const [chatOpen, setChatOpen] = useState(true);
+  const [ask, setAsk] = useState<{ q: string; n: number } | null>(null); // question sent to the analyst from elsewhere in the app
+  const askAnalyst = useCallback((q: string) => { setChatOpen(true); setAsk((a) => ({ q, n: (a?.n ?? 0) + 1 })); }, []);
   const [err, setErr] = useState("");
   const load = useCallback(async (d: string) => {
     try { const r = await fetch("/api/state?asOf=" + d, { cache: "no-store" }); setS(await r.json()); setErr(""); } catch { setErr("Could not load data. Check the connection and refresh"); }
@@ -63,23 +65,25 @@ export default function Page() {
 
       <main className="main">
         <div className="main-inner">
-          <div className="row between">
-            {!s.persistent ? <span className="pill warn long">Demo mode: no database connected, so changes live in server memory and may reset</span> : <span />}
-            {!chatOpen && <button className="btn sec" onClick={() => setChatOpen(true)}><MessageSquareText size={16} strokeWidth={1.5} />Ask the analyst</button>}
-          </div>
+          {(!s.persistent || !chatOpen) && (
+            <div className="row between">
+              {!s.persistent ? <span className="pill warn long">Demo mode: no database connected, so changes live in server memory and may reset</span> : <span />}
+              {!chatOpen && <button className="btn sec" onClick={() => setChatOpen(true)}><MessageSquareText size={16} strokeWidth={1.5} />Ask the analyst</button>}
+            </div>
+          )}
           <Timeline idx={idx} setIdx={setIdx} version={version} phase={phase} />
           {view === "Overview" && <Overview s={s} asOf={asOf} version={version} go={setView} />}
           {view === "Channels" && <Channels s={s} asOf={asOf} refresh={refresh} />}
           {view === "Campaigns" && <Campaigns s={s} refresh={refresh} />}
           {view === "Leaks" && <Leaks s={s} asOf={asOf} refresh={refresh} go={setView} />}
-          {view === "Execution" && <Execution s={s} asOf={asOf} refresh={refresh} />}
+          {view === "Execution" && <Execution s={s} asOf={asOf} refresh={refresh} askAnalyst={askAnalyst} />}
           {view === "Plan & what-if" && <Plan s={s} asOf={asOf} version={version} />}
           {view === "Settings" && <Settings s={s} refresh={refresh} />}
           {view === "Data & audit" && <Audit s={s} refresh={refresh} />}
         </div>
       </main>
 
-      <Chat asOf={asOf} onChanged={refresh} open={chatOpen} onClose={() => setChatOpen(false)} />
+      <Chat asOf={asOf} onChanged={refresh} open={chatOpen} onClose={() => setChatOpen(false)} ask={ask} />
     </div>
   );
 }

@@ -41,11 +41,12 @@ export function Rich({ text }: { text: string }) {
 
 const show = (k: string, v: unknown) => (k === "plannedBudget" ? (v === null ? "not set" : "₹" + Number(v).toLocaleString("en-IN")) : String(v).replace("_", " "));
 
-export default function Chat({ asOf, onChanged, open, onClose }: { asOf: string; onChanged: () => void; open: boolean; onClose: () => void }) {
+export default function Chat({ asOf, onChanged, open, onClose, ask }: { asOf: string; onChanged: () => void; open: boolean; onClose: () => void; ask?: { q: string; n: number } | null }) {
   const [turns, setTurns] = useState<Turn[]>([]);
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   const box = useRef<HTMLDivElement>(null);
+  const asked = useRef(0);
 
   // Conversation survives a refresh in this browser only; the server keeps no chat history.
   useEffect(() => { try { const saved = localStorage.getItem(STORE); if (saved) setTurns(JSON.parse(saved)); } catch {} }, []);
@@ -64,6 +65,8 @@ export default function Chat({ asOf, onChanged, open, onClose }: { asOf: string;
     } catch { setTurns([...next, { role: "assistant", text: "Network error. Please retry" }]); }
     setBusy(false);
   }
+  // A question sent from elsewhere in the app (e.g. the Execution empty state); n changes for each new request.
+  useEffect(() => { if (ask && ask.n !== asked.current) { asked.current = ask.n; send(ask.q); } }, [ask]); // eslint-disable-line react-hooks/exhaustive-deps
 
   async function confirm(ti: number, pi: number) {
     const p = turns[ti].proposals![pi];
@@ -93,7 +96,7 @@ export default function Chat({ asOf, onChanged, open, onClose }: { asOf: string;
       <div className="msgs" ref={box}>
         {turns.length === 0 && (
           <div className="intro">
-            <div className="note">Ask about the funnel, channels, show-up, leaks, budget or a what-if. It calls the same engine as the dashboard, shows which data it used, and says so when the data cannot answer</div>
+            <div className="note">Answers come only from this app&apos;s data, and it says when the data can&apos;t answer</div>
             <div className="sugg">{SUGGEST.map((q) => <button key={q} onClick={() => send(q)}>{q}</button>)}</div>
           </div>
         )}

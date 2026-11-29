@@ -24,21 +24,23 @@ export function useInsights(asOf: string, version: string, showUp = 77, walkIns 
 export function Timeline({ idx, setIdx, version, phase }: { idx: number; setIdx: (i: number) => void; version: string; phase: string }) {
   const full = useInsights("2025-04-20", version);
   const rows: any[] = full?.trend.rows ?? [];
-  const W = 960, H = 80, base = 64, pad = 8; // pad keeps the marker inside the frame at both ends, matching the range thumb
+  // Slim strip: viewBox is wide and short so the track renders about 48px tall at typical widths.
+  const W = 960, H = 100, base = 80, pad = 10; // pad keeps the marker inside the frame at both ends, matching the range thumb
   const x = (i: number) => pad + (i / (DAYS - 1)) * (W - 2 * pad);
   const maxReg = Math.max(1, ...rows.map((r) => r.newRegistrations));
   const asOf = dateOf(idx);
   const ev0 = x(indexOf("2025-04-12")), ev1 = x(indexOf("2025-04-13") + 1);
+  const help = "Bars are new registrations per week; the black block is the event (12–13 Apr). Drag or use arrow keys: every number recomputes as it stood at the end of that day (IST)";
   return (
-    <section className="card flush timeline">
-      <div className="top">
-        <div>
-          <div className="eyebrow">Data as of</div>
-          <span className="when">{new Date(asOf + "T00:00:00Z").toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "long", year: "numeric", timeZone: "UTC" })}</span>
-          <span className={"pill phase " + (phase === "Post-event" ? "" : phase === "Event days" ? "warn" : "blue")}>{phase}</span>
+    <section className="card flush timeline" title={help}>
+      <div className="tl-date">
+        <div className="eyebrow">Data as of</div>
+        <div className="row" style={{ gap: 8 }}>
+          <span className="when">{new Date(asOf + "T00:00:00Z").toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", year: "numeric", timeZone: "UTC" })}</span>
+          <span className={"pill " + (phase === "Post-event" ? "" : phase === "Event days" ? "warn" : "blue")}>{phase}</span>
         </div>
-        <span className="note">Bars are new registrations per week. Drag or use arrow keys: every number recomputes as it stood at the end of that day (IST)</span>
       </div>
+      <div className="tl-right">
       <div className="tl-track">
       <svg viewBox={`0 0 ${W} ${H}`} aria-hidden="true">
         <line x1={pad} x2={W - pad} y1={base} y2={base} stroke="var(--line)" />
@@ -50,15 +52,16 @@ export function Timeline({ idx, setIdx, version, phase }: { idx: number; setIdx:
           const current = rows[i - 1]?.date < asOf && asOf <= r.date || (i === 0 && asOf <= r.date);
           return <rect key={r.date} x={x(prev) + 2} y={base - h} width={Math.max(2, x(cur) - x(prev) - 4)} height={h} rx={3} fill={current ? "var(--blue)" : r.date <= asOf ? "#c4d4ff" : "#e3e6ec"} />;
         })}
-        <rect x={ev0} y={18} width={ev1 - ev0} height={base - 18} rx={3} fill="var(--ink)" />
-        <text x={(ev0 + ev1) / 2} y={12} fontSize="12" textAnchor="middle" fill="var(--ink)" fontFamily="var(--mono)">Event</text>
-        <line x1={x(idx)} x2={x(idx)} y1={0} y2={H - 8} stroke="var(--ink)" strokeWidth={2} />
-        <circle cx={x(idx)} cy={base} r={6} fill="#fff" stroke="var(--ink)" strokeWidth={2} />
+        <rect x={ev0} y={30} width={ev1 - ev0} height={base - 30} rx={4} fill="var(--ink)" />
+        <text x={(ev0 + ev1) / 2} y={22} fontSize="22" textAnchor="middle" fill="var(--ink)" fontFamily="var(--mono)">Event</text>
+        <line x1={x(idx)} x2={x(idx)} y1={4} y2={H - 6} stroke="var(--ink)" strokeWidth={3} />
+        <circle cx={x(idx)} cy={base} r={8} fill="#fff" stroke="var(--ink)" strokeWidth={3} />
       </svg>
       <input type="range" min={0} max={DAYS - 1} value={idx} onChange={(e) => setIdx(Number(e.target.value))} aria-label="As-of date" aria-valuetext={asOf} />
       </div>
       <div className="ticks">
         {([["2025-01-15", "15 Jan"], ["2025-02-01", "1 Feb"], ["2025-03-01", "1 Mar"], ["2025-04-01", "1 Apr"], ["2025-04-20", "20 Apr"]] as const).map(([d, l]) => <span key={d} className={d === "2025-02-01" || d === "2025-04-01" ? "opt" : undefined} style={{ left: (x(indexOf(d)) / W) * 100 + "%" }}>{l}</span>)}
+      </div>
       </div>
     </section>
   );

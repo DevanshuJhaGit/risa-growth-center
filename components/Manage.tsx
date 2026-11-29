@@ -1,11 +1,11 @@
 "use client";
 import { Fragment, useEffect, useState } from "react";
-import { Plus, Pencil, Trash2, Check, X, RotateCcw, Download } from "lucide-react";
+import { Plus, Pencil, Trash2, Check, X, RotateCcw, Download, ListChecks } from "lucide-react";
 import { defaultDeadline } from "@/lib/dates";
 import { Card, PageHead, Status, api, inr, inr2, num, pct, shortDate, type State } from "./ui";
 import { useInsights } from "./Overview";
 
-export function Execution({ s, asOf, refresh }: { s: State; asOf: string; refresh: () => void }) {
+export function Execution({ s, asOf, refresh, askAnalyst }: { s: State; asOf: string; refresh: () => void; askAnalyst: (q: string) => void }) {
   const [f, setF] = useState({ title: "", owner: s.owners[0], deadline: defaultDeadline(asOf), campaign: "", notes: "" });
   const [sp, setSp] = useState({ campaign: s.campaigns[0].id, date: asOf, amount: "1000" });
   const [rs, setRs] = useState({ registrationId: "R0001", status: "cancelled", date: asOf });
@@ -20,15 +20,29 @@ export function Execution({ s, asOf, refresh }: { s: State; asOf: string; refres
   return (
     <>
       <PageHead eyebrow="Execute" title="Tasks and data changes" intro="Who does what by when. Data changes are saved as an overlay on the original dataset and flow into every metric from their date" />
-      <div className="grid g3">
-        <div className="card stat"><div className="label">Open tasks</div><div className="value">{num(open.length)}</div><div className="sub">{num(s.tasks.length - open.length)} done</div></div>
-        <div className="card stat"><div className="label">Overdue at {shortDate(asOf)}</div><div className="value" style={{ color: overdue ? "var(--bad)" : undefined }}>{num(overdue)}</div><div className="sub">Deadline before the as-of date, not done</div></div>
-        <div className="card stat"><div className="label">From the analyst</div><div className="value">{num(s.tasks.filter((t) => t.source === "ai").length)}</div><div className="sub">Drafted by AI, confirmed by a person</div></div>
-      </div>
+      {s.tasks.length === 0 ? (
+        <section className="card empty">
+          <div className="iconcircle"><ListChecks size={18} strokeWidth={1.5} /></div>
+          <div style={{ flex: 1, minWidth: 220 }}>
+            <h2>No tasks yet</h2>
+            <p className="small" style={{ margin: "4px 0 0" }}>Add one below, create one from Channels or Leaks, or let the analyst draft one from the data</p>
+          </div>
+          <div className="row" style={{ gap: 8 }}>
+            <button className="btn sec" onClick={() => document.getElementById("new-task-title")?.focus()}><Plus size={16} strokeWidth={1.5} />Add a task</button>
+            <button className="btn" onClick={() => askAnalyst("What should we do first, based on the data? Draft the task.")}>Ask the analyst what to do</button>
+          </div>
+        </section>
+      ) : (
+        <div className="grid g3">
+          <div className="card stat"><div className="label">Open tasks</div><div className="figure"><div className="value">{num(open.length)}</div><div className="sub">{num(s.tasks.length - open.length)} done</div></div></div>
+          <div className="card stat"><div className="label">Overdue at {shortDate(asOf)}</div><div className="figure"><div className="value" style={{ color: overdue ? "var(--bad)" : undefined }}>{num(overdue)}</div><div className="sub">Deadline before the as-of date, not done</div></div></div>
+          <div className="card stat"><div className="label">From the analyst</div><div className="figure"><div className="value">{num(s.tasks.filter((t) => t.source === "ai").length)}</div><div className="sub">Drafted by AI, confirmed by a person</div></div></div>
+        </div>
+      )}
 
       <Card title="New task">
         <form className="form" onSubmit={async (e) => { e.preventDefault(); if (await post("/api/tasks", { ...f, campaign: f.campaign || null })) setF({ ...f, title: "", notes: "" }); }}>
-          <label className="f span2">Title<input required minLength={3} value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} /></label>
+          <label className="f span2">Title<input id="new-task-title" required minLength={3} value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} /></label>
           <label className="f">Owner<select value={f.owner} onChange={(e) => setF({ ...f, owner: e.target.value })}>{s.owners.map((o) => <option key={o}>{o}</option>)}</select></label>
           <label className="f">Deadline<input type="date" required value={f.deadline} onChange={(e) => setF({ ...f, deadline: e.target.value })} /></label>
           <label className="f">Campaign<select value={f.campaign} onChange={(e) => setF({ ...f, campaign: e.target.value })}><option value="">None</option>{s.campaigns.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
@@ -38,8 +52,8 @@ export function Execution({ s, asOf, refresh }: { s: State; asOf: string; refres
       </Card>
       {msg.text && <div className={"msg" + (msg.err ? " err" : "")}>{msg.text}</div>}
 
-      <section className="card flush tw">
-        {s.tasks.length === 0 ? <div className="note" style={{ padding: 24 }}>No tasks yet. Add one above, create one from Channels or Leaks, or confirm a draft from the analyst</div> : (
+      {s.tasks.length > 0 && <section className="card flush tw">
+        {(
           <table>
             <thead><tr><th>#</th><th className="l">Task</th><th className="l">Owner</th><th className="l">Due</th><th className="l">Campaign</th><th className="l">Source</th><th className="l">Status</th><th></th></tr></thead>
             <tbody>
@@ -73,7 +87,7 @@ export function Execution({ s, asOf, refresh }: { s: State; asOf: string; refres
             </tbody>
           </table>
         )}
-      </section>
+      </section>}
 
       <Card title="Data changes" meta={`${num(s.edits.length)} applied · Reset in Data & audit restores the original`}>
         <div className="grid g3">
