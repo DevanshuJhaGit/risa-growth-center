@@ -1,4 +1,4 @@
-import { compute, projectShift, type Seed } from "../lib/engine";
+import { compute, projectShift, trend, outlook, type Seed } from "../lib/engine";
 import seed from "../data/seed.json";
 const S = seed as unknown as Seed;
 let fail = 0;
@@ -27,6 +27,18 @@ eq("pre-event show-up null", pre.funnel.showUpPct, null);
 eq("pre-event no walk-ins", pre.funnel.walkIns, 0);
 const e1 = compute(S, [{ id: 1, type: "spend", campaign: "C02", date: "2025-04-10", amount: 1000 }], "2025-04-20");
 eq("spend edit updates", e1.money.spend, 275000);
+
+// ---- trend + outlook
+const tr = trend(S, [], "2025-04-20"); const lastRow = tr.rows[tr.rows.length - 1];
+eq("trend last row == snapshot", [lastRow.registered, lastRow.verified, lastRow.spend], [2800, 2050, 274000]);
+eq("trend has no future rows", tr.rows.every((r) => r.date <= "2025-04-20"), true);
+eq("weekly deltas sum to total", tr.rows.reduce((a, r) => a + r.newRegistrations, 0), 2800);
+eq("mid-campaign trend capped at as-of", trend(S, [], "2025-03-10").rows.at(-1)!.date, "2025-03-10");
+const ol: any = outlook(S, [], "2025-04-01"); const ol2: any = outlook(S, [], "2025-04-01", 0.6, 100);
+eq("outlook applicable pre-event", ol.applicable, true);
+eq("outlook not applicable post-event", (outlook(S, [], "2025-04-15") as any).applicable, false);
+eq("outlook range ordered", ol.projected.low.registrations <= ol.projected.base.registrations && ol.projected.base.registrations <= ol.projected.high.registrations, true);
+eq("lower show-up assumption lowers verified", ol2.projected.base.verifiedAttendees < ol.projected.base.verifiedAttendees, true);
 console.log("shift", JSON.stringify(projectShift(m, "C02", "C05", 10000)));
 console.log("targets at 10 Feb:", compute(S, [], "2025-02-10").targets.version, "| at 20 Apr:", m.targets.version);
 process.exit(fail ? 1 : 0);

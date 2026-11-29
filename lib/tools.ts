@@ -1,5 +1,5 @@
 // Deterministic tools the chatbot may call. All read-only. propose_task only returns a draft; the UI writes it after Confirm.
-import { projectShift } from "./engine";
+import { projectShift, trend, outlook } from "./engine";
 import { metricsFor, seed, OWNERS, validDate } from "./service";
 import { listTasks, listEdits } from "./store";
 
@@ -8,6 +8,8 @@ export type Proposal = { title: string; owner: string; deadline: string; campaig
 const asOfProp = { type: "STRING", description: "Date YYYY-MM-DD between 2025-01-15 and 2025-04-20. Leave EMPTY: the UI-selected date is used. Only set if the user explicitly asks for another date." };
 
 const raw = [
+  { name: "get_trend", description: "Weekly cumulative trend up to the as-of date (identified, registered, confirmed, verified, spend) with weekly new registrations and spend by channel and an insight block comparing the latest week to the week before (which channels moved). Use to explain trends and what is driving changes.", parameters: { type: "OBJECT", properties: { as_of: asOfProp } } },
+  { name: "get_outlook", description: "Projection of registrations and verified attendees at the event from the recent registration run-rate, compared with the target and Part A scenarios. Only meaningful BEFORE the event (as-of before 12 Apr 2025); otherwise returns applicable:false. Show-up and walk-ins are assumptions the user may change.", parameters: { type: "OBJECT", properties: { as_of: asOfProp, show_up_pct: { type: "NUMBER", description: "Assumed show-up percent 40-95, default 77" }, walk_ins: { type: "NUMBER", description: "Assumed walk-ins, default 125" } } } },
   { name: "get_snapshot", description: "ONE-CALL overview for diagnosis or summary questions: funnel, money, targets, all channels with verdicts, and leak pools, as of the selected date. Prefer this over calling get_overview + get_channels + get_leaks separately.", parameters: { type: "OBJECT", properties: { as_of: asOfProp } } },
   { name: "get_overview", description: "Funnel (identified, registered, confirmed, verified attendees, show-up, no-shows), spend, cost per verified attendee, targets vs actual and budget use as of a date.", parameters: { type: "OBJECT", properties: { as_of: asOfProp } } },
   { name: "get_channels", description: "Per-campaign table: spend, identified, registered, confirmed, verified, show-up %, cost per lead, cost per verified attendee, no-shows, and the scale/change/stop verdict with the threshold rule used.", parameters: { type: "OBJECT", properties: { as_of: asOfProp } } },
@@ -39,6 +41,8 @@ export async function runTool(name: string, args: any, defaultAsOf: string, prop
   const asOf = validDate(args?.as_of ?? defaultAsOf);
   switch (name) {
     case "get_snapshot": { const m = await metricsFor(asOf); return { asOf: m.asOf, preEvent: m.preEvent, funnel: m.funnel, money: m.money, targets: m.targets, channels: m.channels, leaks: m.leaks }; }
+    case "get_trend": return trend(seed, await listEdits(), asOf);
+    case "get_outlook": return outlook(seed, await listEdits(), asOf, Math.min(95, Math.max(40, Number(args?.show_up_pct ?? 77))) / 100, Math.max(0, Math.min(1000, Number(args?.walk_ins ?? 125))));
     case "get_overview": { const m = await metricsFor(asOf); return { asOf: m.asOf, preEvent: m.preEvent, funnel: m.funnel, money: m.money, targets: m.targets }; }
     case "get_channels": { const m = await metricsFor(asOf); return { asOf: m.asOf, preEvent: m.preEvent, channels: m.channels }; }
     case "get_leaks": { const m = await metricsFor(asOf); return { asOf: m.asOf, leaks: m.leaks }; }

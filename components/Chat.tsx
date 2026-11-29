@@ -41,6 +41,7 @@ export default function Chat({ asOf, onChanged }: { asOf: string; onChanged: () 
           <div key={ti}>
             <div className={"m " + (t.role === "user" ? "u" : "a")}>{t.text}</div>
             {t.role === "assistant" && t.tools && t.tools.length > 0 && <div className="ev">Evidence from: {[...new Set(t.tools.map((x) => x.name))].join(", ")}{t.model ? ` · ${t.model}` : ""}</div>}
+            {t.error && <div className="warn">Model note: {t.error.slice(0, 220)}</div>}
             {t.warnings?.map((w, i) => <div key={i} className="warn">⚠ {w}</div>)}
             {t.proposals?.map((p, pi) => p.state === "dismissed" ? null : (
               <div className="prop" key={pi}>

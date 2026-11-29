@@ -223,3 +223,88 @@ export function projectShift(m: Metrics, from: string, to: string, amount: numbe
     netVerifiedAttendees: { low: Math.round(lo), base: Math.round(mid), high: Math.round(hi) },
   };
 }
+
+// ---------------------------------------------------------------- trends, drivers, outlook
+const addDays = (d: string, n: number) => new Date(Date.parse(d + "T00:00:00Z") + n * 864e5).toISOString().slice(0, 10);
+const daysBetween = (a: string, b: string) => Math.round((Date.parse(b + "T00:00:00Z") - Date.parse(a + "T00:00:00Z")) / 864e5);
+const HIST_START = "2025-01-15";
+
+// Weekly cumulative snapshots up to asOf (never beyond: no future leakage), with weekly deltas and per-channel drivers.
+export function trend(seed: Seed, edits: Edit[], asOf: string) {
+  const dates: string[] = [];
+  for (let d = HIST_START; d <= asOf; d = addDays(d, 7)) dates.push(d);
+  if (dates[dates.length - 1] !== asOf) dates.push(asOf);
+  const names = Object.fromEntries(seed.campaigns.map((c) => [c.id, c.name]));
+  let prev: { registered: number; identified: number; spend: number; by: Record<string, number>; byIdent: Record<string, number>; bySpend: Record<string, number> } | null = null;
+  const rows = dates.map((date) => {
+    const m = compute(seed, edits, date);
+    const by = Object.fromEntries(m.channels.map((c) => [c.id, c.registered]));
+    const byIdent = Object.fromEntries(m.channels.map((c) => [c.id, c.identified]));
+    const bySpend = Object.fromEntries(m.channels.map((c) => [c.id, c.spend]));
+    const row = {
+      date, identified: m.funnel.identified, registered: m.funnel.registered, confirmed: m.funnel.confirmed, verified: m.funnel.verified, spend: m.money.spend,
+      newIdentified: m.funnel.identified - (prev?.identified ?? 0), newRegistrations: m.funnel.registered - (prev?.registered ?? 0), newSpend: m.money.spend - (prev?.spend ?? 0),
+      newRegByChannel: Object.fromEntries(Object.keys(by).map((k) => [k, by[k] - (prev?.by[k] ?? 0)])),
+      newSpendByChannel: Object.fromEntries(Object.keys(bySpend).map((k) => [k, bySpend[k] - (prev?.bySpend[k] ?? 0)])),
+    };
+    prev = { registered: m.funnel.registered, identified: m.funnel.identified, spend: m.money.spend, by, byIdent, bySpend };
+    return row;
+  });
+  // Driver analysis: compare the latest week with the week before.
+  // Compare the latest period that had sign-ups with the one before (after registration closes, empty weeks say nothing).
+  let k = rows.length - 1;
+  while (k > 1 && rows[k].newRegistrations <= 0) k--;
+  const last = rows[k], before = k >= 1 ? rows[k - 1] : null;
+  const drivers = before
+    ? Object.keys(last.newRegByChannel).map((id) => ({ id, name: names[id], latest: last.newRegByChannel[id], previous: before.newRegByChannel[id], change: last.newRegByChannel[id] - before.newRegByChannel[id] }))
+        .filter((d) => d.change !== 0).sort((a, b) => Math.abs(b.change) - Math.abs(a.change)).slice(0, 3)
+    : [];
+  const share = Object.entries(last.newRegByChannel).sort((a, b) => b[1] - a[1])[0];
+  return {
+    asOf, channelNames: names, rows,
+    insight: {
+      latestPeriod: before ? { from: before.date, to: last.date, days: daysBetween(before.date, last.date) } : null,
+      newRegistrations: last.newRegistrations, previousNewRegistrations: before?.newRegistrations ?? null,
+      newSpend: last.newSpend, previousNewSpend: before?.newSpend ?? null,
+      spendPerNewRegistration: last.newRegistrations > 0 ? round(last.newSpend / last.newRegistrations, 1) : null,
+      topChannelThisPeriod: share ? { id: share[0], name: names[share[0]], newRegistrations: share[1] } : null,
+      biggestChanges: drivers,
+      note: "Differences between the latest period (up to 7 days, shorter if the as-of date is mid-week) and the period before. Association only: the data shows which channels moved, not why.",
+    },
+  };
+}
+
+// Run-rate outlook to the event start. Uses only data up to asOf. Show-up and walk-ins are explicit assumptions (default Part A planning values).
+export function outlook(seed: Seed, edits: Edit[], asOf: string, showUp = 0.77, walkIns = 125) {
+  const eventDay = seed.event.start.slice(0, 10);
+  if (asOf >= eventDay) return { applicable: false, reason: "Event has started at this date; actuals replace projections.", asOf };
+  const now = compute(seed, edits, asOf);
+  const daysLeft = daysBetween(asOf, eventDay);
+  const rate = (w: number) => {
+    const from = addDays(asOf, -w) < HIST_START ? HIST_START : addDays(asOf, -w);
+    const span = Math.max(1, daysBetween(from, asOf));
+    return (now.funnel.registered - compute(seed, edits, from).funnel.registered) / span;
+  };
+  const rates = { r7: rate(7), r14: rate(14), r28: rate(28) };
+  // Low case assumes registration pace halves as the event nears (an assumption, not derived from data); high = fastest recent rate.
+  const lo = 0.5 * Math.min(...Object.values(rates)), hi = Math.max(...Object.values(rates)), base = rates.r14;
+  const confRate = now.funnel.registered ? now.funnel.confirmed / now.funnel.registered : 0;
+  const build = (r: number) => {
+    const reg = now.funnel.registered + r * daysLeft;
+    const verified = reg * confRate * showUp + walkIns;
+    return { registrations: Math.round(reg), confirmed: Math.round(reg * confRate), verifiedAttendees: Math.round(verified) };
+  };
+  const goal = now.targets.registrations.goal;
+  const baseP = build(base);
+  const partA = { downside: 2157, base: 2380, stretch: 2906 };
+  return {
+    applicable: true, asOf, eventStarts: eventDay, daysToEvent: daysLeft,
+    now: { registered: now.funnel.registered, confirmed: now.funnel.confirmed, spend: now.money.spend, budgetLeft: now.money.budget - now.money.spend },
+    runRatePerDay: { last7d: round(rates.r7, 1), last14d: round(rates.r14, 1), last28d: round(rates.r28, 1) },
+    assumptions: { showUpPct: Math.round(showUp * 100), walkIns, confirmedShareOfRegistered: round(confRate * 100, 1), method: "Registrations continue at the recent daily rate; confirmed share held at today's level; verified = confirmed × assumed show-up + walk-ins. Base = 14-day rate; high = fastest of the 7/14/28-day rates; low = half the slowest rate (assumes sign-ups slow as the event nears)." },
+    projected: { low: build(lo), base: baseP, high: build(hi) },
+    vsGoal: { registrationGoal: goal, projectedBase: baseP.registrations, gap: baseP.registrations - goal, pctOfGoal: round((baseP.registrations / goal) * 100) },
+    vsPartA: { ...partA, baseProjectionVsPartABase: baseP.verifiedAttendees - partA.base },
+    caution: "Run-rate extrapolation, not a forecast. Registration pace usually changes near the event.",
+  };
+}
