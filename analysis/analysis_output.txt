@@ -1,0 +1,203 @@
+
+======== 1. DEDUPLICATION (exact repeated source IDs) ========
+registration_history rows: 5911 -> 5907
+check-in rows           : 3390 -> 3370
+daily marketing rows    : 483 -> 481
+people / registrations / interactions unchanged: 3685 2840 11650
+negative (credit) spend rows: 4 total -6500
+
+======== 2. PEOPLE TYPES ========
+person_type  first_touch_source   
+external     campaign                 3500
+             walk_in                   125
+internal     internal_registration      40
+staff        event_access               10
+test         event_access               10
+dtype: int64
+
+======== 3. HISTORICAL FUNNEL (external people only) ========
+identified external (all)           : 3625
+  of which campaign-attributed      : 3500
+  of which walk-ins                 : 125
+distinct registered                 : 2800
+latest status: {'confirmed': 2500, 'cancelled': 183, 'waitlisted': 88, 'interested': 29}
+ever confirmed (incl. later cancelled): 2683
+verified external attendees         : 2050
+  registered & confirmed attendees  : 1925
+  walk-ins (never registered)       : 125
+SHOW-UP confirmed->attended         : 1925 / 2500 = 77.0%
+Naive (WRONG) 2050/2500             : 82.0%
+no-shows                            : 575
+  no-shows with a DENIED gate record: 30 | only a PENDING record: 30 | no gate record: 515
+denied events: 50 persons: 50 | of whom later admitted: 20
+pending/unverified events: 30
+check-in sources among verified external: {'scanner': 1810, 'manual': 240}
+verified non-external persons (excluded): {'internal': 20, 'staff': 10, 'test': 10}
+
+======== 4. TARGETS vs ACTUAL ========
+         effective_at  identified_external_people_goal  registration_goal  unique_external_visitors_goal  marketing_budget_inr         target_version
+0 2025-01-15 09:00:00                             3200               2800                           1800                240000   Attendee launch plan
+1 2025-03-15 09:00:00                             3600               3200                           2200                300000  Attendee revised plan
+revised plan attainment: identified 97.2% (campaign) | registrations 87.5% | visitors 93.2% | spend 91.3% of budget
+
+======== 5. CHANNEL FUNNEL AND COST ========
+                  channel  spend  identified  registered  confirmed  verified  reg/ident  conf/reg  show-up  cost/lead  cost/reg    CPVEA
+C01    Campus Ambassadors  42000         600         520        480       390      0.867     0.923    0.812     70.000    80.769  107.692
+C02           Paid Social  93000         960         680        580       340      0.708     0.853    0.586     96.875   136.765  273.529
+C03      Creator Partners  59000         490         350        290       175      0.714     0.829    0.603    120.408   168.571  337.143
+C04  College Partnerships  31000         500         450        420       385      0.900     0.933    0.917     62.000    68.889   80.519
+C05     Student Referrals  19000         410         350        320       275      0.854     0.914    0.859     46.341    54.286   69.091
+C06        Organic Search  14000         290         250        225       195      0.862     0.900    0.867     48.276    56.000   71.795
+C07      Community Groups  16000         250         200        185       165      0.800     0.925    0.892     64.000    80.000   96.970
+TOTAL {'spend': 274000, 'identified': 3500, 'registered': 2800, 'confirmed': 2500, 'verified': 1925}
+CPVEA incl walk-ins in denominator: 133.66 | campaign-attributed only: 142.34
+Paid+Creators: spend 152000 (55% of total), verified 515 (27% of attributed), CPVEA 295
+Ambassadors+Partnerships CPVEA: 94.2
+no-shows by channel: {'C01': 90, 'C02': 240, 'C03': 115, 'C04': 35, 'C05': 45, 'C06': 30, 'C07': 20} | Paid+Creators share: 62%
+extra attendees if Paid+Creators showed up at 80%: 181
+verified attendees with interactions in >1 campaign: 0 of 1925
+
+======== 6. ANONYMOUS ACTIVITY TOTALS (non-unique, NOT people) ========
+             impressions  clicks  reported_reach  landing_page_sessions  registration_starts
+campaign_id                                                                                 
+C01               136929    4862           89152                   3685                  968
+C02               325693    6867          200922                   5282                 1145
+C03               209666    5274          140926                   4066                  720
+C04               150205    6736           98433                   5246                  841
+C05                72438    3453           48915                   2575                  679
+C06                68402    2404           45091                   1893                  714
+C07                65682    2474           42858                   1898                  481
+{'impressions': 1029015, 'clicks': 32070, 'reported_reach': 666297, 'landing_page_sessions': 24645, 'registration_starts': 5548}
+
+======== 7. SHOW-UP DRIVERS (confirmed registrants) ========
+          n   show
+bucket            
+<=7d    247  0.810
+8-14d   299  0.816
+15-28d  623  0.799
+29-42d  349  0.771
+43-56d  502  0.715
+57d+    480  0.740
+nurture_email_sent         has: n= 626 show=0.772 | not: n=1874 show=0.769
+nurture_email_opened       has: n= 416 show=0.772 | not: n=2084 show=0.770
+nurture_email_clicked      has: n= 209 show=0.770 | not: n=2291 show=0.770
+brochure_download          has: n=1360 show=0.824 | not: n=1140 show=0.706
+event_question_submitted   has: n= 175 show=0.857 | not: n=2325 show=0.763
+brochure effect WITHIN channel (show-up: with / without):
+bro          False  True 
+campaign_id              
+C01          0.835  0.796
+C02          0.573  0.623
+C03          0.570  0.663
+C04          0.882  0.925
+C05          0.899  0.839
+C06          0.830  0.878
+C07          0.880  0.900
+
+======== 8. LEAKS ========
+identified but never registered: 700 {'C02': 280, 'C03': 140, 'C01': 80, 'C05': 60, 'C04': 50, 'C07': 50, 'C06': 40}
+{'page_visit_only': 183, 'downloaded_brochure': 161, 'opted_out': 160, 'started_registration': 115, 'clicked_email': 59, 'asked_question': 22}
+WARM (reachable, with intent signal): 357
+waitlisted (latest): 88 | cancelled: 183 | interested only: 29
+waitlist effective_at range: 2025-01-31 14:00:00 -> 2025-04-11 14:00:00
+spend from 8 Apr onward: INR 21100 {'C01': 3300, 'C02': 6600, 'C03': 4100, 'C04': 2650, 'C05': 1450, 'C06': 1400, 'C07': 1600}
+campaign-attributed leads first seen from 8 Apr: 10
+distinct external visitors per day: {datetime.date(2025, 4, 12): 1430, datetime.date(2025, 4, 13): 1345} | both days: 725
+busiest hour (external admissions): 2025-04-12 18:00:00 400
+
+======== 9. PAID SOCIAL SATURATION (weekly) ========
+Paid Social
+                       leads  spend  cost_per_lead
+wk                                                
+2025-01-27/2025-02-02  162.0   9600           59.0
+2025-02-03/2025-02-09  154.0  14400           94.0
+2025-02-10/2025-02-16  143.0      0            0.0
+2025-02-17/2025-02-23  112.0  14400          129.0
+2025-02-24/2025-03-02   99.0  14400          145.0
+2025-03-03/2025-03-09   68.0  14400          212.0
+2025-03-10/2025-03-16   69.0      0            0.0
+2025-03-17/2025-03-23   61.0   9600          157.0
+2025-03-24/2025-03-30   59.0   9600          163.0
+2025-03-31/2025-04-06   33.0      0            0.0
+2025-04-07/2025-04-13    0.0   6600            NaN
+Creator Partners
+                       leads  spend  cost_per_lead
+wk                                                
+2025-02-10/2025-02-16   95.0  15250          161.0
+2025-02-17/2025-02-23   56.0      0            0.0
+2025-02-24/2025-03-02   54.0   9150          169.0
+2025-03-03/2025-03-09   57.0   9150          161.0
+2025-03-10/2025-03-16   58.0   9150          158.0
+2025-03-17/2025-03-23   67.0   6100           91.0
+2025-03-24/2025-03-30   64.0      0            0.0
+2025-03-31/2025-04-06   36.0   6100          169.0
+2025-04-07/2025-04-13    3.0   6100         2033.0
+2025-04-14/2025-04-20    0.0  -2000            NaN
+
+======== 10. EXPERIMENT POWER (two-proportion, 80% power, alpha .05) ========
+all confirmed, 1250/arm                          MDE = 4.7 pp
+paid+creator planned segment ~590, 295/arm       MDE = 11.3 pp
+paid+creator, 15% holdout (~89)                  MDE = 20.6 pp
+
+======== 11. HYBRID MODEL ========
+                    Conservative     Base  Stretch
+channels                 1926.51  2011.01  2163.36
+show-up fix                29.37    59.17   124.63
+warm-lead recovery         19.23    42.24    90.01
+waitlist promotion         14.40    30.49    60.98
+gate/QR fix                 8.50    18.00    31.50
+competitions               17.00    40.50   108.00
+new audiences              17.00    54.00   153.00
+walk-ins                  125.00   125.00   175.00
+TOTAL                    2157.01  2380.41  2906.48
+vs 2050                     0.05     0.16     0.42
+CPVEA                     139.08   126.03   103.22
+day1 visitors            1504.65  1660.48  2027.44
+peak-hr entries           420.88   464.47   567.12
+
+Base case per channel:
+                  channel  spend_hist  spend_plan  att_hist  att_plan  avg_CPVEA_plan  marginal_CPVEA_plan
+C01    Campus Ambassadors       42000       58000       390     466.0           124.0                226.0
+C02           Paid Social       93000       38000       340     217.0           175.0                350.0
+C03      Creator Partners       59000       18000       175      97.0           186.0                371.0
+C04  College Partnerships       31000       48000       385     490.0            98.0                178.0
+C05     Student Referrals       19000       28000       275     340.0            82.0                150.0
+C06        Organic Search       14000       14000       195     195.0            72.0                131.0
+C07      Community Groups       16000       24000       165     206.0           117.0                212.0
+
+Base bridge from 2,050 baseline: proven-channel scale-up (ex referrals) +222 | referrals +65 | digital cut -201 | net channel +86
+  leak-plug (show-up+warm+waitlist+gate) +150 | new audiences+competitions +94
+  incremental spend vs history, scale-up channels: INR 41000 | referrals: 9000 | digital freed: 96000
+
+Channel-driven funnel by scenario (constant per-channel conversion rates; levers added at verified stage):
+                             Conservative      Base   Stretch  Historical
+identified                         3225.0    3347.0    3565.0        3500
+registered                         2650.0    2755.0    2944.0        2800
+confirmed                          2394.0    2491.0    2665.0        2500
+verified (channels)                1927.0    2011.0    2163.0        1925
++levers & walk-ins                  230.0     369.0     743.0         125
+TOTAL                              2157.0    2380.0    2906.0        2050
+reported reach (non-unique)      577574.0  597134.0  632419.0      666297
+
+Sensitivity of BASE total to elasticities (rows: beta for scaled-up channels; cols: beta for cut channels):
+         0.3     0.5     0.7
+0.30  2313.0  2237.0  2175.0
+0.40  2369.0  2293.0  2230.0
+0.55  2457.0  2380.0  2318.0
+0.70  2550.0  2473.0  2411.0
+0.80  2615.0  2539.0  2476.0
+
+Sensitivity: Base total if NO budget moved (history allocation, same levers):
+channels 1925 | levers+walk 381 | total 2306 (levers cost the 72k non-channel money, not modelled here)
+
+Sensitivity of STRETCH total to beta for scaled-up channels (all other stretch levers unchanged):
+  beta_up 0.55 -> total 2742
+  beta_up 0.65 -> total 2806
+  beta_up 0.70 -> total 2839
+  beta_up 0.75 -> total 2872
+  beta_up 0.80 -> total 2906
+  beta_up 0.85 -> total 2941
+Stretch with levers at BASE settings but beta_up 0.80: 2539
+Stretch per-channel marginal CPVEA: {'C01': 144, 'C02': 350, 'C03': 372, 'C04': 110, 'C05': 93, 'C06': 90, 'C07': 131}
+Stretch per-channel attendees: {'C01': 505.0, 'C02': 217.0, 'C03': 97.0, 'C04': 546.0, 'C05': 375.0, 'C06': 195.0, 'C07': 228.0}
+Stretch bridge: scale-up +339 | referrals +100 | digital -201 | leak-plug +307 | new aud+comp +261
