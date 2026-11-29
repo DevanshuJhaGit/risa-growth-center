@@ -15,6 +15,30 @@ const SUGGEST = [
 ];
 const STORE = "gc-chat-v2";
 const FIELD: Record<string, string> = { status: "Status", deadline: "Deadline", owner: "Owner", title: "Title", notes: "Notes", plannedBudget: "Planned budget" };
+// The model answers in light markdown. Render only **bold**, bullet lines and paragraphs, as React elements (no HTML injection);
+// single-asterisk emphasis is dropped to plain text.
+function inline(s: string) {
+  return s.split(/(\*\*[^*]+\*\*)/g).map((part, i) =>
+    part.startsWith("**") && part.endsWith("**") && part.length > 4 ? <strong key={i}>{part.slice(2, -2)}</strong> : part.replace(/(^|[^*\w])\*([^*\n]+)\*(?!\*)/g, "$1$2"),
+  );
+}
+export function Rich({ text }: { text: string }) {
+  const blocks: { list: boolean; lines: string[] }[] = [];
+  for (const raw of text.split("\n")) {
+    const line = raw.trimEnd();
+    if (!line.trim()) { blocks.push({ list: false, lines: [] }); continue; }
+    const bullet = /^\s*(?:[*\-•]|\d+[.)])\s+/.exec(line);
+    const last = blocks[blocks.length - 1];
+    if (bullet) {
+      if (last?.list) last.lines.push(line.slice(bullet[0].length)); else blocks.push({ list: true, lines: [line.slice(bullet[0].length)] });
+    } else if (last && !last.list && last.lines.length) last.lines.push(line);
+    else blocks.push({ list: false, lines: [line] });
+  }
+  return <>{blocks.filter((b) => b.lines.length).map((b, i) => b.list
+    ? <ul key={i}>{b.lines.map((l, j) => <li key={j}>{inline(l)}</li>)}</ul>
+    : <p key={i}>{b.lines.map((l, j) => <span key={j}>{j > 0 && <br />}{inline(l)}</span>)}</p>)}</>;
+}
+
 const show = (k: string, v: unknown) => (k === "plannedBudget" ? (v === null ? "not set" : "₹" + Number(v).toLocaleString("en-IN")) : String(v).replace("_", " "));
 
 export default function Chat({ asOf, onChanged, open, onClose }: { asOf: string; onChanged: () => void; open: boolean; onClose: () => void }) {
@@ -75,7 +99,7 @@ export default function Chat({ asOf, onChanged, open, onClose }: { asOf: string;
         )}
         {turns.map((t, ti) => (
           <div key={ti} style={{ display: "grid" }}>
-            <div className={"m " + (t.role === "user" ? "u" : "a")}>{t.text}</div>
+            <div className={"m " + (t.role === "user" ? "u" : "a rich")}>{t.role === "user" ? t.text : <Rich text={t.text} />}</div>
             {t.role === "assistant" && t.tools && t.tools.length > 0 && <div className="ev"><Database size={14} strokeWidth={1.5} style={{ flex: "none", marginTop: 1 }} /><span>Evidence from {[...new Set(t.tools.map((x) => x.name))].map((n, i) => <span key={n}>{i ? ", " : ""}<code>{n}</code></span>)}{t.model ? ` · ${t.model}` : ""}</span></div>}
             {t.error && <div className="warnline"><AlertTriangle size={14} strokeWidth={1.5} style={{ flex: "none", marginTop: 1 }} />Model note: {t.error.slice(0, 220)}</div>}
             {t.warnings?.map((w, i) => <div key={i} className="warnline"><AlertTriangle size={14} strokeWidth={1.5} style={{ flex: "none", marginTop: 1 }} />{w}</div>)}
