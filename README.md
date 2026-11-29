@@ -413,7 +413,7 @@ Impact is scored on one scale from the base-case contribution: 5 for +200 or mor
 
 ## 11. The five bets
 
-**As shown on slide 2** (extra verified attendees are against last year's 2,050; base / stretch):
+**Slide 2 in full** (the slide shows a short version of each cell; extra verified attendees are against last year's 2,050; base / stretch):
 
 | # | What we will do | Budget | Extra attendees | Who and when | How we will test it · what we will watch |
 |---|---|---|---|---|---|
@@ -500,7 +500,7 @@ We will put most effort into bets 1 and 2, keep bet 4 small, and test bet 5 on a
 
 ### 12.1 Thresholds
 
-**As shown on slide 3** (plain language, complete sentences; the detailed table below adds minimum sample sizes and anchors):
+**Slide 3 in full** (the slide shows a short version; the detailed table below adds minimum sample sizes and anchors):
 
 | Part of the plan | What we measure | Keep scaling if | Change if | Stop or escalate if |
 |---|---|---|---|---|
