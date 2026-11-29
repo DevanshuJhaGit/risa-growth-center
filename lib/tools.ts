@@ -5,7 +5,7 @@ import { listTasks, listEdits } from "./store";
 
 export type Proposal = { title: string; owner: string; deadline: string; campaign: string | null; metric: string | null; notes: string };
 
-const asOfProp = { type: "STRING", description: "Date YYYY-MM-DD between 2025-01-15 and 2025-04-20. Defaults to the date selected in the UI." };
+const asOfProp = { type: "STRING", description: "Date YYYY-MM-DD between 2025-01-15 and 2025-04-20. Leave EMPTY: the UI-selected date is used. Only set if the user explicitly asks for another date." };
 
 const raw = [
   { name: "get_overview", description: "Funnel (identified, registered, confirmed, verified attendees, show-up, no-shows), spend, cost per verified attendee, targets vs actual and budget use as of a date.", parameters: { type: "OBJECT", properties: { as_of: asOfProp } } },
