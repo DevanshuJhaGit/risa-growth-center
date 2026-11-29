@@ -1,12 +1,12 @@
 import { addEdit } from "@/lib/store";
-import { seed } from "@/lib/service";
+import { seed, loadCampaigns } from "@/lib/service";
 export const dynamic = "force-dynamic";
 const bad = (m: string) => Response.json({ error: m }, { status: 400 });
 export async function POST(req: Request) {
   const b = await req.json();
   const inRange = (d: string) => /^\d{4}-\d{2}-\d{2}$/.test(d) && d >= "2025-01-15" && d <= "2025-04-20";
   if (b.type === "spend") {
-    if (!seed.campaigns.some((c) => c.id === b.campaign)) return bad("Unknown campaign");
+    if (!(await loadCampaigns()).some((c) => c.id === b.campaign)) return bad("Unknown campaign");
     if (!inRange(b.date) || !Number.isFinite(Number(b.amount)) || Math.abs(Number(b.amount)) > 500000) return bad("Invalid date or amount");
     return Response.json(await addEdit({ type: "spend", campaign: b.campaign, date: b.date, amount: Number(b.amount), note: String(b.note ?? "").slice(0, 200) }));
   }

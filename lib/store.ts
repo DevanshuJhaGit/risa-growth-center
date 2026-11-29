@@ -1,6 +1,6 @@
 // Persistence: Neon Postgres when DATABASE_URL is set; otherwise in-memory (demo mode, resets on cold start).
 import { neon } from "@neondatabase/serverless";
-import type { Edit } from "./engine";
+import type { Campaign, Edit, Settings } from "./engine";
 
 export type Task = {
   id: number; title: string; owner: string; deadline: string; status: "todo" | "in_progress" | "done";
@@ -12,7 +12,10 @@ const url = process.env.DATABASE_URL || process.env.POSTGRES_URL;
 const sql = url ? neon(url) : null;
 export const persistent = !!sql;
 
-const mem = { tasks: [] as Task[], edits: [] as Edit[], log: [] as LogEntry[], seq: 1, lastReset: new Date().toISOString() };
+// Kept on globalThis so every route bundle in the same server process shares one demo store.
+type Mem = { tasks: Task[]; edits: Edit[]; log: LogEntry[]; meta: Map<string, string>; seq: number; lastReset: string };
+const g = globalThis as typeof globalThis & { __gcMem?: Mem };
+const mem: Mem = (g.__gcMem ??= { tasks: [], edits: [], log: [], meta: new Map(), seq: 1, lastReset: new Date().toISOString() });
 let ready = false;
 let initPromise: Promise<void> | null = null;
 
@@ -105,18 +108,47 @@ export async function addEdit(e: NewEdit, actor = "user"): Promise<Edit> {
   await logAction(actor, `data.${e.type}`, JSON.stringify(e));
   return out;
 }
-export async function dataVersion(): Promise<string> {
-  const [e, t] = await Promise.all([listEdits(), listTasks()]);
-  return `${e.length}:${e.at(-1)?.id ?? 0}:${t.length}:${t.reduce((a, x) => a + x.updatedAt.length + x.status.length, 0)}`;
+// ---- key/value meta: settings ('settings') and campaign plans ('campaign:<id>'), stored as JSON
+async function metaGet(prefix: string): Promise<[string, string][]> {
+  if (!sql) return [...mem.meta].filter(([k]) => k.startsWith(prefix));
+  await init();
+  return (await sql`SELECT k, v FROM gc_meta WHERE k LIKE ${prefix + "%"} ORDER BY k`).map((r: any) => [r.k, r.v] as [string, string]);
 }
+async function metaSet(k: string, v: string) {
+  if (!sql) { mem.meta.set(k, v); return; }
+  await init();
+  await sql`INSERT INTO gc_meta (k, v) VALUES (${k}, ${v}) ON CONFLICT (k) DO UPDATE SET v=EXCLUDED.v`;
+}
+
+export async function getSettings(): Promise<Partial<Settings> | null> {
+  const r = await metaGet("settings");
+  return r.length ? JSON.parse(r[0][1]) : null;
+}
+export async function saveSettings(s: Settings, actor = "user") {
+  await metaSet("settings", JSON.stringify(s));
+  await logAction(actor, "settings.update", JSON.stringify(s));
+}
+
+export type CampaignPlan = Partial<Campaign>;
+export async function listCampaignPlans(): Promise<Record<string, CampaignPlan>> {
+  return Object.fromEntries((await metaGet("campaign:")).map(([k, v]) => [k.slice("campaign:".length), JSON.parse(v)]));
+}
+export async function saveCampaignPlan(id: string, plan: CampaignPlan, action: "campaign.create" | "campaign.update", detail: string, actor = "user") {
+  await metaSet(`campaign:${id}`, JSON.stringify(plan));
+  await logAction(actor, action, `${id} ${detail}`);
+}
+
 export async function resetAll(actor = "user") {
-  if (!sql) { mem.tasks = []; mem.edits = []; mem.lastReset = new Date().toISOString(); }
+  if (!sql) { mem.tasks = []; mem.edits = []; mem.meta.clear(); mem.lastReset = new Date().toISOString(); }
   else {
     await init();
-    await sql`TRUNCATE gc_tasks, gc_edits RESTART IDENTITY`;
-    await sql`INSERT INTO gc_meta (k, v) VALUES ('last_reset', ${new Date().toISOString()}) ON CONFLICT (k) DO UPDATE SET v=EXCLUDED.v`;
+    await sql.transaction([
+      sql`TRUNCATE gc_tasks, gc_edits RESTART IDENTITY`,
+      sql`DELETE FROM gc_meta`,
+      sql`INSERT INTO gc_meta (k, v) VALUES ('last_reset', ${new Date().toISOString()})`,
+    ]);
   }
-  await logAction(actor, "reset", "Dataset restored to original; tasks and edits cleared");
+  await logAction(actor, "reset", "Dataset restored to original; tasks, edits, campaign plans and settings cleared");
 }
 export async function lastReset(): Promise<string | null> {
   if (!sql) return mem.lastReset;

@@ -1,4 +1,5 @@
-import { compute, projectShift, trend, outlook, type Seed } from "../lib/engine";
+import { compute, projectShift, trend, outlook, DEFAULT_SETTINGS, type Seed } from "../lib/engine";
+import { defaultDeadline } from "../lib/dates";
 import seed from "../data/seed.json";
 const S = seed as unknown as Seed;
 let fail = 0;
@@ -39,6 +40,35 @@ eq("outlook applicable pre-event", ol.applicable, true);
 eq("outlook not applicable post-event", (outlook(S, [], "2025-04-15") as any).applicable, false);
 eq("outlook range ordered", ol.projected.low.registrations <= ol.projected.base.registrations && ol.projected.base.registrations <= ol.projected.high.registrations, true);
 eq("lower show-up assumption lowers verified", ol2.projected.base.verifiedAttendees < ol.projected.base.verifiedAttendees, true);
+
+// ---- settings, campaign plans, leak routing
+const verdicts = (x: typeof m) => Object.fromEntries(x.channels.map((c) => [c.id, c.verdict]));
+eq("default verdicts", verdicts(m), { C01: "scale", C02: "stop", C03: "stop", C04: "scale", C05: "scale", C06: "scale", C07: "scale" });
+const strict = compute(S, [], "2025-04-20", { ...DEFAULT_SETTINGS, referralCpvea: { scale: 50, change: 60 } });
+eq("tighter referral threshold flips C05 to stop", strict.channels.find((c) => c.id === "C05")!.verdict, "stop");
+eq("rule text follows settings", strict.channels.find((c) => c.id === "C05")!.rule.includes("₹50"), true);
+const loose = compute(S, [], "2025-04-20", { ...DEFAULT_SETTINGS, digitalCpvea: { scale: 400, change: 500 }, digitalShowUp: { scale: 50, change: 40 } });
+eq("looser digital thresholds flip C02 to scale", loose.channels.find((c) => c.id === "C02")!.verdict, "scale");
+const capped = compute(S, [], "2025-04-20", { ...DEFAULT_SETTINGS, budgetCap: 250000 });
+eq("budget cap overrides target budget", [capped.money.budget, capped.money.budgetLeft, capped.targets.budget.goal], [250000, -24000, 250000]);
+eq("default budget is dataset target", [m.money.budget, m.money.budgetSource], [300000, "dataset target (Attendee revised plan)"]);
+const plannedSeed = { ...S, campaigns: S.campaigns.map((c) => (c.id === "C05" ? { ...c, plannedBudget: 40000, ruleGroup: "proven" as const } : c.id === "C02" ? { ...c, status: "stopped" as const, plannedBudget: 50000 } : c)) };
+const pm = compute(plannedSeed, [], "2025-04-20");
+const c05 = pm.channels.find((c) => c.id === "C05")!;
+eq("planned budget % used", [c05.plannedBudget, c05.budgetUsedPct], [40000, Math.round((c05.spend / 40000) * 1000) / 10]);
+eq("rule group override judges C05 on cost per lead", c05.rule.startsWith("Proven"), true);
+eq("stopped campaigns excluded from planned total", pm.money.plannedTotal, 40000);
+const custom = compute({ ...S, campaigns: [...S.campaigns, { id: "C08", name: "Inter-college quiz", channel: "other", owner: "Dev Malhotra", start: "", end: "", custom: true }] }, [{ id: 1, type: "spend", campaign: "C08", date: "2025-03-01", amount: 5000 }], "2025-04-20");
+const c08 = custom.channels.find((c) => c.id === "C08")!;
+eq("new campaign carries spend, no people", [c08.spend, c08.identified, custom.money.spend], [5000, 0, 279000]);
+const sum = (o: Record<string, number>) => Object.values(o).reduce((a, b) => a + b, 0);
+eq("leak splits sum to pool totals", (["warmRecoverable", "waitlisted", "cancelled", "pendingInterested", "gateDeniedNotAdmitted"] as const).map((k) => sum(m.leaks.byCampaign[k]) === m.leaks[k]), [true, true, true, true, true]);
+eq("check-in edit adds one verified attendee", compute(S, [{ id: 1, type: "checkin", registrationId: "R0391", at: "2025-04-12 12:00:00", result: "admitted" }], "2025-04-20").funnel.verified, 2051);
+eq("check-in edit for internal registration ignored", compute(S, [{ id: 1, type: "checkin", registrationId: "RN0001", at: "2025-04-12 12:00:00", result: "admitted" }], "2025-04-20").funnel.verified, 2050);
+eq("default deadline pre-event is a week out", defaultDeadline("2025-03-01"), "2025-03-08");
+eq("default deadline just before event stays before it", defaultDeadline("2025-04-09"), "2025-04-11");
+eq("default deadline post-event is two weeks out", defaultDeadline("2025-04-20"), "2025-05-04");
+
 console.log("shift", JSON.stringify(projectShift(m, "C02", "C05", 10000)));
 console.log("targets at 10 Feb:", compute(S, [], "2025-02-10").targets.version, "| at 20 Apr:", m.targets.version);
 process.exit(fail ? 1 : 0);

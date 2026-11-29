@@ -1,10 +1,30 @@
 // Pure metrics engine: compute(seed, edits, asOfDate) -> metrics. No I/O, no randomness.
 // All timestamps are naive IST strings "YYYY-MM-DD HH:MM:SS" so lexicographic compare == chronological.
 
+export type RuleGroup = "proven" | "digital" | "referral";
+export type CampaignStatus = "active" | "paused" | "stopped";
+export type Campaign = {
+  id: string; name: string; channel: string; owner: string; start: string; end: string;
+  // Plan fields managed in the app (not in the original dataset).
+  status?: CampaignStatus; plannedBudget?: number | null; ruleGroup?: RuleGroup; notes?: string; custom?: boolean;
+};
+export type Range = { scale: number; change: number };
+export type Settings = {
+  budgetCap: number | null; // null: use the marketing budget of the dataset target version in force
+  provenCpl: Range; digitalCpvea: Range; digitalShowUp: Range; referralCpvea: Range;
+};
+// Part A thresholds (slide 3). Cost ranges: <= scale, <= change, else stop. Show-up (%): >= scale, >= change, else stop.
+export const DEFAULT_SETTINGS: Settings = {
+  budgetCap: null,
+  provenCpl: { scale: 90, change: 140 }, digitalCpvea: { scale: 150, change: 250 },
+  digitalShowUp: { scale: 68, change: 62 }, referralCpvea: { scale: 100, change: 150 },
+};
+export const defaultRuleGroup = (id: string): RuleGroup => (id === "C02" || id === "C03" ? "digital" : id === "C05" ? "referral" : "proven");
+
 export type Seed = {
   event: { name: string; start: string; end: string; historyEnd: string };
   rawCounts: Record<string, [number, number]>;
-  campaigns: { id: string; name: string; channel: string; owner: string; start: string; end: string }[];
+  campaigns: Campaign[];
   targets: { at: string; identified: number; registrations: number; visitors: number; budget: number; version: string }[];
   people: [string, string, string, string, string | null][]; // id,type,firstSeen,source,campaign
   regs: [string, string, string, string][]; // regId, person, campaign, registeredAt
@@ -27,17 +47,18 @@ export type Verdict = "scale" | "hold" | "change" | "stop" | "insufficient";
 const rank: Record<Verdict, number> = { scale: 0, hold: 1, change: 2, stop: 3, insufficient: -1 };
 const worse = (a: Verdict, b: Verdict) => (rank[a] >= rank[b] ? a : b);
 
-// Part A thresholds (slide 3). Lower-is-better cost rules and higher-is-better show-up rules.
-function costVerdict(v: number | null, scale: number, change: number): Verdict {
+// Lower-is-better cost rules and higher-is-better show-up rules; limits come from Settings.
+function costVerdict(v: number | null, r: Range): Verdict {
   if (v === null) return "insufficient";
-  return v <= scale ? "scale" : v <= change ? "change" : "stop";
+  return v <= r.scale ? "scale" : v <= r.change ? "change" : "stop";
 }
-function showVerdict(v: number | null): Verdict {
+function showVerdict(v: number | null, r: Range): Verdict {
   if (v === null) return "insufficient";
-  return v >= 0.68 ? "scale" : v >= 0.62 ? "change" : "stop";
+  return v * 100 >= r.scale ? "scale" : v * 100 >= r.change ? "change" : "stop";
 }
+const rs = (n: number) => "₹" + n.toLocaleString("en-IN");
 
-export function compute(seed: Seed, edits: Edit[], asOfDate: string) {
+export function compute(seed: Seed, edits: Edit[], asOfDate: string, settings: Settings = DEFAULT_SETTINGS) {
   const cut = cutoff(asOfDate);
   const preEvent = cut < seed.event.start;
 
@@ -76,7 +97,7 @@ export function compute(seed: Seed, edits: Edit[], asOfDate: string) {
   for (const e of edits) {
     if (e.type !== "checkin" || e.at > cut) continue;
     const r = regInfo.get(e.registrationId);
-    if (!r) continue;
+    if (!r || !isExt(r[1])) continue;
     if (e.result === "admitted") verifiedPeople.set(r[1], person.get(r[1])?.[4] ?? r[2]);
   }
   const verifiedReg = [...verifiedPeople.entries()].filter(([, c]) => c !== null);
@@ -109,22 +130,27 @@ export function compute(seed: Seed, edits: Edit[], asOfDate: string) {
     const su = preEvent ? null : pct(ver, conf.length);
     const cpl = ident ? sp / ident : null;
     const cpvea = !preEvent && ver ? sp / ver : null;
-    // Part A thresholds: digital (C02,C03) on cost per attendee + show-up; referrals on cost per attendee; proven channels on cost per lead.
+    // Part A thresholds: digital on cost per attendee + show-up; referrals on cost per attendee; proven channels on cost per lead.
+    const group = c.ruleGroup ?? defaultRuleGroup(c.id);
+    const t = settings;
     let verdict: Verdict = "insufficient";
     let rule = "";
-    if (c.id === "C02" || c.id === "C03") {
-      verdict = worse(costVerdict(cpvea, 150, 250), showVerdict(su));
-      rule = "Digital: cost/attendee ≤₹150 scale, ≤₹250 change, >₹250 stop; show-up ≥68% scale, ≥62% change, <62% stop (worse of the two)";
-    } else if (c.id === "C05") {
-      verdict = costVerdict(cpvea, 100, 150);
-      rule = "Referrals: cost/attendee ≤₹100 scale, ≤₹150 change, >₹150 stop";
+    if (group === "digital") {
+      verdict = worse(costVerdict(cpvea, t.digitalCpvea), showVerdict(su, t.digitalShowUp));
+      rule = `Digital: cost/attendee ≤${rs(t.digitalCpvea.scale)} scale, ≤${rs(t.digitalCpvea.change)} change, >${rs(t.digitalCpvea.change)} stop; show-up ≥${t.digitalShowUp.scale}% scale, ≥${t.digitalShowUp.change}% change, <${t.digitalShowUp.change}% stop (worse of the two)`;
+    } else if (group === "referral") {
+      verdict = costVerdict(cpvea, t.referralCpvea);
+      rule = `Referrals: cost/attendee ≤${rs(t.referralCpvea.scale)} scale, ≤${rs(t.referralCpvea.change)} change, >${rs(t.referralCpvea.change)} stop`;
     } else {
-      verdict = costVerdict(cpl, 90, 140);
-      rule = "Proven channel: cost/lead ≤₹90 scale, ≤₹140 change, >₹140 stop";
+      verdict = costVerdict(cpl, t.provenCpl);
+      rule = `Proven channel: cost/lead ≤${rs(t.provenCpl.scale)} scale, ≤${rs(t.provenCpl.change)} change, >${rs(t.provenCpl.change)} stop`;
     }
     if (sp <= 0 && ident === 0) verdict = "insufficient";
+    const planned = c.plannedBudget ?? null;
     return {
       id: c.id, name: c.name, channel: c.channel, owner: c.owner,
+      status: c.status ?? "active", ruleGroup: group, custom: !!c.custom, notes: c.notes ?? "",
+      plannedBudget: planned, budgetUsedPct: planned ? round((sp / planned) * 100) : null,
       spend: sp, identified: ident, registered: cr.length, confirmed: conf.length, verified: ver,
       showUp: round(su === null ? null : su * 100), cpl: round(cpl), cpvea: round(cpvea),
       regRate: round(pct(cr.length, ident) === null ? null : pct(cr.length, ident)! * 100),
@@ -139,17 +165,25 @@ export function compute(seed: Seed, edits: Edit[], asOfDate: string) {
   const never = identCampaign.filter((p) => !regPersons.has(p[0]));
   let warm = 0, opted = 0;
   const warmSet = ["registration_start", "brochure_download", "nurture_email_clicked", "event_question_submitted"];
+  // Per-campaign breakdown of each pool, so a leak can be routed to the owner of the campaign holding most of it.
+  type Pool = "warmRecoverable" | "waitlisted" | "cancelled" | "pendingInterested" | "gateDeniedNotAdmitted";
+  const byCampaign: Record<Pool, Record<string, number>> = { warmRecoverable: {}, waitlisted: {}, cancelled: {}, pendingInterested: {}, gateDeniedNotAdmitted: {} };
+  const bump = (pool: Pool, camp: string | null | undefined) => { const k = camp ?? "walk_in"; byCampaign[pool][k] = (byCampaign[pool][k] ?? 0) + 1; };
   for (const p of never) {
     const s = sig.get(p[0]) ?? new Set<string>();
     if (s.has("opted_out")) opted++;
-    else if (warmSet.some((w) => s.has(w))) warm++;
+    else if (warmSet.some((w) => s.has(w))) { warm++; bump("warmRecoverable", p[4]); }
   }
-  const count = (st: string) => regs.filter((r) => statusOf(r[0]) === st).length;
-  const deniedNotAdmitted = [...denied].filter((p) => !verifiedPeople.has(p)).length;
+  const statusPool: Record<string, Pool> = { waitlisted: "waitlisted", cancelled: "cancelled", interested: "pendingInterested" };
+  for (const r of regs) { const pool = statusPool[statusOf(r[0])]; if (pool) bump(pool, person.get(r[1])?.[4]); }
+  const deniedOnly = [...denied].filter((p) => !verifiedPeople.has(p));
+  for (const p of deniedOnly) bump("gateDeniedNotAdmitted", person.get(p)?.[4]);
+  const total = (pool: Pool) => Object.values(byCampaign[pool]).reduce((a, b) => a + b, 0);
   const leaks = {
     neverRegistered: never.length, warmRecoverable: warm, optedOutExcluded: opted,
-    waitlisted: count("waitlisted"), cancelled: count("cancelled"), pendingInterested: count("interested"),
-    gateDeniedNotAdmitted: deniedNotAdmitted, gatePendingEvents: pendingGate,
+    waitlisted: total("waitlisted"), cancelled: total("cancelled"), pendingInterested: total("pendingInterested"),
+    gateDeniedNotAdmitted: deniedOnly.length, gatePendingEvents: pendingGate,
+    byCampaign,
   };
 
   // ---- anonymous daily marketing (never mixed with identified people)
@@ -160,11 +194,8 @@ export function compute(seed: Seed, edits: Edit[], asOfDate: string) {
     ctr: round(pct(clicks, impr) === null ? null : pct(clicks, impr)! * 100, 2),
   };
 
-  // ---- series for charts (daily cumulative)
-  const days: string[] = [];
-  for (let t = Date.parse(seed.event.historyEnd.slice(0, 10) + "T00:00:00Z"), i = 0; i < 0; i++) days.push("");
-  const cumIdent: Record<string, number> = {};
-  for (const p of seed.people) if (p[1] === "external" && p[3] === "campaign" && p[2] <= cut) { const d = p[2].slice(0, 10); cumIdent[d] = (cumIdent[d] ?? 0) + 1; }
+  const budget = settings.budgetCap ?? tgt.budget;
+  const plannedTotal = seed.campaigns.reduce((a, c) => a + (c.status === "stopped" ? 0 : c.plannedBudget ?? 0), 0);
 
   return {
     asOf: asOfDate, preEvent, definitions: DEFINITIONS,
@@ -178,15 +209,17 @@ export function compute(seed: Seed, edits: Edit[], asOfDate: string) {
     money: {
       spend, cpvea: round(!preEvent && verifiedTotal ? spend / verifiedTotal : null, 2),
       cpveaCampaignAttributed: round(!preEvent && verifiedReg.length ? spend / verifiedReg.length : null, 2),
-      budget: tgt.budget, budgetUsedPct: round((spend / tgt.budget) * 100),
+      budget, budgetSource: settings.budgetCap === null ? `dataset target (${tgt.version})` : "budget cap set in Settings",
+      budgetUsedPct: round((spend / budget) * 100), budgetLeft: budget - spend,
+      plannedTotal, plannedVsBudgetPct: round((plannedTotal / budget) * 100),
     },
     targets: {
       version: tgt.version, effectiveAt: tgt.at,
       identified: { goal: tgt.identified, actual: identCampaign.length + walkinsSeen.length, pct: round(((identCampaign.length + walkinsSeen.length) / tgt.identified) * 100) },
       registrations: { goal: tgt.registrations, actual: registered, pct: round((registered / tgt.registrations) * 100) },
-      budget: { goal: tgt.budget, actual: spend, pct: round((spend / tgt.budget) * 100) },
+      budget: { goal: budget, actual: spend, pct: round((spend / budget) * 100) },
     },
-    channels, leaks, anonymous,
+    settings, channels, leaks, anonymous,
     dataQuality: {
       dedupedRows: Object.fromEntries(Object.entries(seed.rawCounts).map(([k, v]) => [k, { raw: v[0], unique: v[1], removed: v[0] - v[1] }])),
       internalExcluded: seed.people.filter((p) => p[1] !== "external").length,
@@ -275,10 +308,10 @@ export function trend(seed: Seed, edits: Edit[], asOf: string) {
 }
 
 // Run-rate outlook to the event start. Uses only data up to asOf. Show-up and walk-ins are explicit assumptions (default Part A planning values).
-export function outlook(seed: Seed, edits: Edit[], asOf: string, showUp = 0.77, walkIns = 125) {
+export function outlook(seed: Seed, edits: Edit[], asOf: string, showUp = 0.77, walkIns = 125, settings: Settings = DEFAULT_SETTINGS) {
   const eventDay = seed.event.start.slice(0, 10);
   if (asOf >= eventDay) return { applicable: false, reason: "Event has started at this date; actuals replace projections.", asOf };
-  const now = compute(seed, edits, asOf);
+  const now = compute(seed, edits, asOf, settings);
   const daysLeft = daysBetween(asOf, eventDay);
   const rate = (w: number) => {
     const from = addDays(asOf, -w) < HIST_START ? HIST_START : addDays(asOf, -w);
@@ -299,7 +332,7 @@ export function outlook(seed: Seed, edits: Edit[], asOf: string, showUp = 0.77, 
   const partA = { downside: 2157, base: 2380, stretch: 2906 };
   return {
     applicable: true, asOf, eventStarts: eventDay, daysToEvent: daysLeft,
-    now: { registered: now.funnel.registered, confirmed: now.funnel.confirmed, spend: now.money.spend, budgetLeft: now.money.budget - now.money.spend },
+    now: { registered: now.funnel.registered, confirmed: now.funnel.confirmed, spend: now.money.spend, budgetLeft: now.money.budgetLeft },
     runRatePerDay: { last7d: round(rates.r7, 1), last14d: round(rates.r14, 1), last28d: round(rates.r28, 1) },
     assumptions: { showUpPct: Math.round(showUp * 100), walkIns, confirmedShareOfRegistered: round(confRate * 100, 1), method: "Registrations continue at the recent daily rate; confirmed share held at today's level; verified = confirmed × assumed show-up + walk-ins. Base = 14-day rate; high = fastest of the 7/14/28-day rates; low = half the slowest rate (assumes sign-ups slow as the event nears)." },
     projected: { low: build(lo), base: baseP, high: build(hi) },
