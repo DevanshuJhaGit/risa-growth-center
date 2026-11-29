@@ -25,7 +25,10 @@ TIMING: the data is a 2025 retrospective. If the selected as-of date is on or af
 DECISION FRAMEWORK (thresholds currently set in Settings, already applied in get_channels verdicts; the team can change them, so always quote these values, not Part A defaults): proven channels judged on cost per lead (<=${rs(t.provenCpl.scale)} scale, <=${rs(t.provenCpl.change)} change, >${rs(t.provenCpl.change)} stop); digital on cost per verified attendee (<=${rs(t.digitalCpvea.scale)}/<=${rs(t.digitalCpvea.change)}/>${rs(t.digitalCpvea.change)}) and show-up (>=${t.digitalShowUp.scale}%/${t.digitalShowUp.change}-${t.digitalShowUp.scale}%/<${t.digitalShowUp.change}%); referrals on cost per attendee (<=${rs(t.referralCpvea.scale)}/<=${rs(t.referralCpvea.change)}/>${rs(t.referralCpvea.change)}). Budget in force ${rs(budget.amount)} (${budget.source}). Planned budgets per campaign are app plans, not 2025 data. Prefer moving money to the strongest channel at the weekly review.
 Campaigns: ${seed.campaigns.map((c) => `${c.id}=${c.name} (${c.status ?? "active"}${c.custom ? ", created in app, no 2025 people data" : ""})`).join(", ")}. Task owners: ${owners.join(", ")}.`;
 
-const MODELS = () => Array.from(new Set([process.env.GEMINI_MODEL, "gemini-flash-lite-latest", "gemini-flash-latest", "gemini-2.5-flash-lite", "gemini-2.5-flash"].filter(Boolean))) as string[];
+// Strongest free model first (it follows the tool and grounding rules more reliably); lite models are the overload fallback.
+const MODELS = () => Array.from(new Set([process.env.GEMINI_MODEL, "gemini-flash-latest", "gemini-2.5-flash", "gemini-flash-lite-latest", "gemini-2.5-flash-lite"].filter(Boolean))) as string[];
+// Questions that ask for action must end with a drafted task (system rule 4); checked after the model answers.
+const ASKS_FOR_ACTION = /\b(what should|what (do|can) we do|what to do|recommend|next steps?|how (do|can|should) we (fix|improve|raise|increase|reduce|recover))\b/i;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 // Retries transient overload (503/429/500) with backoff, then rotates through fallback models, within a ~40s budget.
@@ -73,7 +76,8 @@ export async function runChat(history: Msg[], asOf: string) {
     const m = await metricsFor(asOf);
     const system = buildSystem(ctx, { amount: m.money.budget, source: m.money.budgetSource });
     let model = "";
-    for (let step = 0; step < 6; step++) {
+    let corrected = false;
+    for (let step = 0; step < 8; step++) {
       const { data, model: used } = await callGemini(contents, deadline, system);
       model = used;
       const content = data.candidates?.[0]?.content;
@@ -87,6 +91,17 @@ export async function runChat(history: Msg[], asOf: string) {
         for (const n of numbersIn(evidence.join(" ") + " " + history.map((h) => h.text).join(" "))) pool.add(Number(n));
         const grounded = (x: number) => { for (const y of pool) { if (x === y || Math.abs(x - y) < 1e-6 || x === Math.round(y) || x === Math.round(y * 10) / 10 || x === Math.round(y * 100) / 100 || x === Math.round(y * 1000) / 1000) return true; } return false; };
         const unverified = [...new Set(numbersIn(text))].filter((n) => { const x = Number(n); return Number.isFinite(x) && !(Number.isInteger(x) && x < 10) && !/^(19|20)\d\d$/.test(n) && !grounded(x); });
+        // One correction round: send the draft back with the specific rule it broke, if there is time left.
+        const missingDraft = ASKS_FOR_ACTION.test(history[history.length - 1]?.text ?? "") && proposals.length === 0;
+        if (!corrected && (missingDraft || unverified.length) && deadline - Date.now() > 12000) {
+          corrected = true;
+          const fix = [
+            unverified.length ? `These figures in your answer do not appear in any tool result: ${unverified.slice(0, 6).join(", ")}. Replace them with figures from the tool results (call a tool or calculate if needed) or remove them.` : "",
+            missingDraft ? "The user asked what to do. Per rule 4 you must call propose_task for the single highest-impact action, with an owner from the campaign data, a deadline after the as-of date, and the supporting figures in notes." : "",
+          ].filter(Boolean).join(" ");
+          contents.push({ role: "user", parts: [{ text: `[Automatic check, not from the user] ${fix} Then give the corrected final answer to the user's question.` }] });
+          continue;
+        }
         return { reply: text, proposals, tools: toolLog, model, warnings: unverified.length ? [`Could not trace these figures to tool output: ${unverified.slice(0, 6).join(", ")}. Treat with caution.`] : [] };
       }
       const parts: any[] = [];
