@@ -14,14 +14,31 @@ export const persistent = !!sql;
 
 const mem = { tasks: [] as Task[], edits: [] as Edit[], log: [] as LogEntry[], seq: 1, lastReset: new Date().toISOString() };
 let ready = false;
+let initPromise: Promise<void> | null = null;
 
 async function init() {
   if (!sql || ready) return;
-  await sql`CREATE TABLE IF NOT EXISTS gc_tasks (id SERIAL PRIMARY KEY, title TEXT NOT NULL, owner TEXT NOT NULL, deadline TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'todo', campaign TEXT, metric TEXT, notes TEXT DEFAULT '', source TEXT DEFAULT 'manual', created_at TIMESTAMPTZ DEFAULT now(), updated_at TIMESTAMPTZ DEFAULT now())`;
-  await sql`CREATE TABLE IF NOT EXISTS gc_edits (id SERIAL PRIMARY KEY, payload JSONB NOT NULL, created_at TIMESTAMPTZ DEFAULT now())`;
-  await sql`CREATE TABLE IF NOT EXISTS gc_log (id SERIAL PRIMARY KEY, at TIMESTAMPTZ DEFAULT now(), actor TEXT, action TEXT, detail TEXT)`;
-  await sql`CREATE TABLE IF NOT EXISTS gc_meta (k TEXT PRIMARY KEY, v TEXT)`;
-  ready = true;
+  // Share one initialization promise within this serverless instance. Several
+  // state reads run in parallel, and must not all issue CREATE TABLE together.
+  if (!initPromise) {
+    initPromise = (async () => {
+      // The transaction-scoped advisory lock also serializes first-time schema
+      // creation across separate Vercel instances connected to the same Neon DB.
+      await sql.transaction([
+        sql`SELECT pg_advisory_xact_lock(724193851)`,
+        sql`CREATE TABLE IF NOT EXISTS gc_tasks (id SERIAL PRIMARY KEY, title TEXT NOT NULL, owner TEXT NOT NULL, deadline TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'todo', campaign TEXT, metric TEXT, notes TEXT DEFAULT '', source TEXT DEFAULT 'manual', created_at TIMESTAMPTZ DEFAULT now(), updated_at TIMESTAMPTZ DEFAULT now())`,
+        sql`CREATE TABLE IF NOT EXISTS gc_edits (id SERIAL PRIMARY KEY, payload JSONB NOT NULL, created_at TIMESTAMPTZ DEFAULT now())`,
+        sql`CREATE TABLE IF NOT EXISTS gc_log (id SERIAL PRIMARY KEY, at TIMESTAMPTZ DEFAULT now(), actor TEXT, action TEXT, detail TEXT)`,
+        sql`CREATE TABLE IF NOT EXISTS gc_meta (k TEXT PRIMARY KEY, v TEXT)`,
+      ]);
+      ready = true;
+    })().catch((error) => {
+      // Permit a later request to retry if Neon was temporarily unavailable.
+      initPromise = null;
+      throw error;
+    });
+  }
+  await initPromise;
 }
 
 const rowToTask = (r: any): Task => ({ id: r.id, title: r.title, owner: r.owner, deadline: r.deadline, status: r.status, campaign: r.campaign, metric: r.metric, notes: r.notes ?? "", source: r.source, createdAt: new Date(r.created_at).toISOString(), updatedAt: new Date(r.updated_at).toISOString() });
