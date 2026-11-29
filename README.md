@@ -48,9 +48,9 @@ All numbers in this document are reproduced by one script, `part_a_analysis.py`,
 
 | Slide | What it says | Detail in the README |
 |---|---|---|
-| 1. How high we can aim | Base 2,380 and stretch 2,906 verified attendees; funnel by case; three findings (digital cost and show-up, 77% not 82%, recoverable leaks); capacity check | Sections 1, 6, 7, 8 and 9 |
-| 2. Where the money goes | Five ranked bets with budget, extra attendees (base / stretch), how each is tested and what we watch; what we ruled out | Sections 10 and 11 |
-| 3. How we will know what is working | Rules to keep scaling, change or stop; what happens when a signal turns red; how the Growth Center app supports it | Sections 12, 13 and 16 |
+| 1. How high we can aim | Expected 2,380 and stretch 2,906 verified attendees; why Mumbai; funnel by case with 2025 conversion rates and cost per lead; the base-case bridge; target audiences in priority order with size, cost and show-up; three findings (digital cost and show-up, 77% not 82%, recoverable leaks); capacity check | Sections 1, 4, 5, 6, 7, 8 and 9 |
+| 2. Where the money goes | Five ranked bets with budget (and change vs 2025), extra attendees (base / stretch), owner and timeline, how each is tested and what we watch; what we ruled out | Sections 10 and 11 |
+| 3. How we will know what is working | Rules to keep scaling, change, or stop or escalate; what happens when a signal turns red; how the Growth Center app supports it | Sections 12, 13 and 16 |
 
 ---
 
@@ -397,11 +397,13 @@ Reading it:
 
 | Rank | Bet | Evidence | Impact | Cost-eff. | Feasible | Indep. | **Score** |
 |---|---|---|---|---|---|---|---|
-| 1 | Fix the leaks ("leak-plug": win back warm leads, reconfirm, waitlist, gate) | 4 | 3 | 5 | 4 | 3 | **3.85** |
-| 2 | Back what already works ("proven-channel scale-up") | 4 | 4 | 4 | 3 | 3 | **3.75** |
+| 1 | Fix the leaks ("leak-plug": win back warm leads, reconfirm, waitlist, gate) | 4 | 4 | 5 | 4 | 3 | **4.10** |
+| 2 | Back what already works ("proven-channel scale-up") | 4 | 5 | 4 | 3 | 3 | **4.00** |
 | 3 | Pay referral rewards only when the friend checks in | 3 | 2 | 5 | 4 | 2 | **3.20** |
-| 4 | Spend less on paid ads and creators, and track it ("digital: cut, contain, track") | 4 | 2 | 2 | 5 | 2 | **3.05** |
+| 4 | Make digital pay for itself: cut paid ads and creators to a tracked minimum ("digital: cut, contain, track") | 4 | 1 | 2 | 5 | 2 | **2.80** |
 | 5 | Reach new audiences and run competitions | 1 | 3 | 3 | 2 | 3 | **2.25** |
+
+Impact is scored on one scale from the base-case contribution: 5 for +200 or more, 4 for +125 to +199, 3 for +75 to +124, 2 for +25 to +74, 1 for under +25 or negative. Bet 4 scores 1 because it loses about 201 attendees; it stays in the plan as the funding move that frees ₹96,000 for the other bets.
 
 **Double down:** 1 and 2. **Contain:** 4. **Test small, scale only on proof:** 5.
 
@@ -413,13 +415,15 @@ Reading it:
 
 **As shown on slide 2** (extra verified attendees are against last year's 2,050; base / stretch):
 
-| # | What we will do | Budget | Extra attendees | How we will test it | What we will watch |
+| # | What we will do | Budget | Extra attendees | Who and when | How we will test it · what we will watch |
 |---|---|---|---|---|---|
-| 1 | We will win back warm leads, remind registered people to attend, fill the waitlist and fix the gate. | ₹20k | +150 / +307 | We will pilot it with 100 leads, then expand in stages. | We will track leads won back and the show-up rate. |
-| 2 | We will spend more on channels that already work: ambassadors, college partnerships and community groups. | ₹144k | +222 / +339 | We will compare colleges with and without ambassadors. | We will track cost per lead and the show-up rate. |
-| 3 | We will pay referral rewards only after the referred friend checks in. | ₹28k | +65 / +100 | We will compare group rewards with individual rewards. | We will track how many referred friends check in. |
-| 4 | We will cut paid ads and creators from ₹152k to ₹56k and track the results. | ₹56k | −201 / −201 | We will compare ad versions and judge each after 30 sign-ups. | We will track the expected cost per attendee. |
-| 5 | We will reach new audiences, such as Pune and alumni, and run competitions and a showcase. | ₹42k | +94 / +261 | We will track results separately for each audience. | We will track competition entries and supporters who check in. |
+| 1 | Win back warm leads, remind registered people and fix the gate. | ₹20k (new) | +150 / +307 | CRM owner, gate lead · 12 weeks out to the event | Pilot with 100 leads first. Watch: leads won back, show-up rate. |
+| 2 | Spend more on ambassadors, college partnerships and community groups. | ₹144k (+₹41k vs 2025) | +222 / +339 | Partnerships lead, ambassadors · 12 weeks out; released 50/30/20 | Compare colleges with and without ambassadors. Watch: cost per lead, show-up rate. |
+| 3 | Pay referral rewards only after the friend checks in. | ₹28k (+₹9k vs 2025) | +65 / +100 | Referral owner · 8 weeks out to the event | Compare group and individual rewards. Watch: referred friends who check in. |
+| 4 | Make digital pay for itself: cut paid ads and creators from ₹152k to ₹56k. | ₹56k (−₹96k vs 2025) | −201 / −201; frees ₹96k for other bets | Digital owner · 10 weeks out to 1 week out | Judge each ad after 30 sign-ups. Watch: expected cost per attendee. |
+| 5 | Reach new audiences (Pune, alumni) with competitions. | ₹42k (new) | +94 / +261 | Events lead, jury · entries 10 to 5 weeks out | Track each audience separately. Watch: competition entries, check-ins. |
+
+The budget column is the full planned spend; the change against 2025 is in brackets, so bet 2's +222 attendees come from its extra ₹41k, not from all ₹144k.
 
 We will put most effort into bets 1 and 2, keep bet 4 small, and test bet 5 on a small scale. We rejected a ₹100 coupon for everyone, untargeted paid ads, paying creators per view, and a large prize pool. Each bet is ranked on evidence, impact, cost, ease and independence, with a 10 to 15 percent allowance for overlap. Budgets sum to ₹290k with a ₹10k reserve, total ₹3,00,000. Cutting paid ads and creators loses about 201 attendees but frees ₹96k that pays for the other bets. The stretch gain for bet 1 leaves out a further 50 attendees from an on-site sign-up desk. The sections below give the detail for each bet.
 
@@ -459,7 +463,7 @@ We will put most effort into bets 1 and 2, keep bet 4 small, and test bet 5 on a
 **Test:** randomise referrers to group rewards vs individual rewards.
 **KPIs:** referred registrations, referred check-ins per referrer, cost per referred attendee.
 
-### Bet 4 — Spend less on paid ads and creators, and track it (rank 4) · ₹56,000 · base −201 attendees vs 2025 channel level
+### Bet 4 — Make digital pay for itself (rank 4) · ₹56,000 · base −201 attendees vs 2025 channel level, frees ₹96,000
 
 **Concept.** Reduce Paid Social (₹93k→₹38k) and Creators (₹59k→₹18k) to retargeting and the best creators only, all with trackable links and a pause rule.
 **Evidence:** ₹274–337 CPVEA, 59–60% show-up, 62% of no-shows, Paid cost per lead +44% Feb→Mar [DATA].
@@ -498,13 +502,13 @@ We will put most effort into bets 1 and 2, keep bet 4 small, and test bet 5 on a
 
 **As shown on slide 3** (plain language, complete sentences; the detailed table below adds minimum sample sizes and anchors):
 
-| Part of the plan | What we measure | Keep scaling if | Change if | Stop if |
+| Part of the plan | What we measure | Keep scaling if | Change if | Stop or escalate if |
 |---|---|---|---|---|
 | Fix the leaks: warm leads | Share of warm leads who then register | 15% or more | 8% to 15% | Below 8% |
-| Fix the leaks: show-up | Forecast show-up rate of paid and creator sign-ups | 68% or more | 62% to 68% | Below 62% |
+| Fix the leaks: show-up | Forecast show-up rate of paid and creator sign-ups | 68% or more | 62% to 68% | Below 62%: escalate, not stop (2025 was 59%) |
 | Back what already works | Cost per lead, measured every week | ₹90 or less | ₹90 to ₹140 | Above ₹140 two weeks in a row |
 | Pay referral rewards at check-in | Cost per referred friend who attends | ₹100 or less | ₹100 to ₹150 | Above ₹150 |
-| Cut paid ads and creators | Expected cost per attendee | ₹150 or less | ₹150 to ₹250 | Above ₹250 |
+| Make digital pay for itself | Expected cost per attendee | ₹150 or less | ₹150 to ₹250 | Above ₹250 |
 | Reach new audiences | Competition entries five weeks before the event | 250 or more | 150 to 250 | Below 150 |
 
 When a rule signals trouble, we move money to the best channel at the weekly review. We release spend in three parts (50%, 30% and 20%) and hold back the next part until cost per lead recovers. We never spend more than ₹3,00,000, and the ₹10k reserve needs approval. These are proposed rules based on 2025 data; show-up gains are compared with last year's level, not proven. The competition and new-audience rules have no past data and are assumptions. The Growth Center app (section 16) shows each of these signals and flags the ones that turn red.
