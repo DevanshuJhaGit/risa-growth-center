@@ -2,7 +2,7 @@ import { runChat } from "@/lib/chat";
 import { validDate } from "@/lib/service";
 
 export const dynamic = "force-dynamic";
-export const maxDuration = 50;
+export const maxDuration = 60;
 
 export async function POST(req: Request) {
   try {

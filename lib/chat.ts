@@ -25,19 +25,19 @@ TIMING: the data is a 2025 retrospective. If the selected as-of date is on or af
 DECISION FRAMEWORK (thresholds currently set in Settings, already applied in get_channels verdicts; the team can change them, so always quote these values, not Part A defaults): proven channels judged on cost per lead (<=${rs(t.provenCpl.scale)} scale, <=${rs(t.provenCpl.change)} change, >${rs(t.provenCpl.change)} stop); digital on cost per verified attendee (<=${rs(t.digitalCpvea.scale)}/<=${rs(t.digitalCpvea.change)}/>${rs(t.digitalCpvea.change)}) and show-up (>=${t.digitalShowUp.scale}%/${t.digitalShowUp.change}-${t.digitalShowUp.scale}%/<${t.digitalShowUp.change}%); referrals on cost per attendee (<=${rs(t.referralCpvea.scale)}/<=${rs(t.referralCpvea.change)}/>${rs(t.referralCpvea.change)}). Budget in force ${rs(budget.amount)} (${budget.source}). Planned budgets per campaign are app plans, not 2025 data. Prefer moving money to the strongest channel at the weekly review.
 Campaigns: ${seed.campaigns.map((c) => `${c.id}=${c.name} (${c.status ?? "active"}${c.custom ? ", created in app, no 2025 people data" : ""})`).join(", ")}. Task owners: ${owners.join(", ")}.`;
 
-// Strongest free model first (it follows the tool and grounding rules more reliably); lite models are the overload fallback.
-const MODELS = () => Array.from(new Set([process.env.GEMINI_MODEL, "gemini-flash-latest", "gemini-2.5-flash", "gemini-flash-lite-latest", "gemini-2.5-flash-lite"].filter(Boolean))) as string[];
+// Fast lite model first so a multi-tool answer fits the time budget; the correction round below enforces the rules it tends to skip.
+const MODELS = () => Array.from(new Set([process.env.GEMINI_MODEL, "gemini-flash-lite-latest", "gemini-2.5-flash-lite", "gemini-flash-latest", "gemini-2.5-flash"].filter(Boolean))) as string[];
 // Questions that ask for action must end with a drafted task (system rule 4); checked after the model answers.
 const ASKS_FOR_ACTION = /\b(what should|what (do|can) we do|what to do|recommend|next steps?|how (do|can|should) we (fix|improve|raise|increase|reduce|recover))\b/i;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-// Retries transient overload (503/429/500) with backoff, then rotates through fallback models, within a ~40s budget.
+// Retries transient overload (503/429/500) once, then rotates to the next model, within the request's time budget.
 async function callGemini(contents: any[], deadline: number, system: string) {
   const key = process.env.GEMINI_API_KEY;
   if (!key) throw new Error("NO_KEY");
   let last = "";
   for (const model of MODELS()) {
-    for (let attempt = 0; attempt < 3; attempt++) {
+    for (let attempt = 0; attempt < 2; attempt++) {
       const remaining = deadline - Date.now();
       if (remaining < 3000) throw new Error(last || "TIMEOUT: out of time budget");
       let r: Response;
@@ -65,7 +65,7 @@ async function callGemini(contents: any[], deadline: number, system: string) {
 function numbersIn(s: string) { return (s.match(/\d[\d,]*\.?\d*/g) ?? []).map((x) => x.replace(/,/g, "")).filter((x) => x && x !== "."); }
 
 export async function runChat(history: Msg[], asOf: string) {
-  const deadline = Date.now() + 42000; // whole request incl. tool loop; route limit is 50s
+  const deadline = Date.now() + 52000; // whole request incl. tool loop; route limit is 60s
   const proposals: Proposal[] = [];
   const toolLog: { name: string; args: unknown }[] = [];
   const evidence: string[] = [];
@@ -129,7 +129,7 @@ async function fallback(asOf: string, noKey: boolean) {
   const lines = [
     noKey
       ? `The AI analyst is not configured on this server (no GEMINI_API_KEY), so this is a rule-based data summary from the same engine, as of ${m.asOf}.`
-      : `The AI model did not finish this request in time, so this is a rule-based data summary (same engine), as of ${m.asOf}. Please retry for the full analysis.`,
+      : `The AI model is unavailable right now (overloaded or too slow), so this is a rule-based data summary (same engine), as of ${m.asOf}. Please retry for the full analysis.`,
     `Identified ${f.identified}, registered ${f.registered}, confirmed ${f.confirmed}, verified attendees ${f.verified}${f.showUpPct !== null ? `, show-up ${f.showUpPct}%` : ""}. Spend Rs ${m.money.spend.toLocaleString("en-IN")}${m.money.cpvea ? `, cost per verified attendee Rs ${m.money.cpvea}` : ""}.`,
     ...m.channels.map((c) => `${c.name}: spend Rs ${c.spend}, verified ${c.verified}${c.showUp !== null ? `, show-up ${c.showUp}%` : ""}${c.cpvea ? `, Rs ${c.cpvea}/attendee` : ""} → ${c.verdict}`),
   ];
