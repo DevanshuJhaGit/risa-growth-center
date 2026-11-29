@@ -1,4 +1,3 @@
-
 import { declarations, runTool, type Proposal } from "./tools";
 import { metricsFor, OWNERS, seed } from "./service";
 
@@ -23,24 +22,31 @@ const MODELS = () => Array.from(new Set([process.env.GEMINI_MODEL, "gemini-flash
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 // Retries transient overload (503/429/500) with backoff, then rotates through fallback models, within a ~40s budget.
-async function callGemini(contents: any[]) {
+async function callGemini(contents: any[], deadline: number) {
   const key = process.env.GEMINI_API_KEY;
   if (!key) throw new Error("NO_KEY");
-  const deadline = Date.now() + 40000;
   let last = "";
   for (const model of MODELS()) {
     for (let attempt = 0; attempt < 3; attempt++) {
-      if (Date.now() > deadline) throw new Error(last || "TIMEOUT");
-      const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
-        method: "POST",
-        headers: { "content-type": "application/json", "x-goog-api-key": key },
-        body: JSON.stringify({ systemInstruction: { parts: [{ text: SYSTEM }] }, contents, tools: [{ functionDeclarations: declarations }], generationConfig: { temperature: 0.2 } }),
-      });
+      const remaining = deadline - Date.now();
+      if (remaining < 3000) throw new Error(last || "TIMEOUT: out of time budget");
+      let r: Response;
+      try {
+        r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+          method: "POST",
+          headers: { "content-type": "application/json", "x-goog-api-key": key },
+          body: JSON.stringify({ systemInstruction: { parts: [{ text: SYSTEM }] }, contents, tools: [{ functionDeclarations: declarations }], generationConfig: { temperature: 0.2 } }),
+          signal: AbortSignal.timeout(Math.min(16000, remaining - 1500)),
+        });
+      } catch (e: any) {
+        last = `${model}: no response in time (${e?.name ?? "error"})`;
+        break; // slow/hung model: rotate to the next one
+      }
       if (r.ok) return { data: await r.json(), model };
       last = `${model}: HTTP ${r.status} ${(await r.text()).slice(0, 160)}`;
-      if (r.status === 404 || r.status === 400) break; // wrong/unsupported model: try the next one
-      if (![429, 500, 503].includes(r.status)) throw new Error(last); // auth etc.: do not retry
-      await sleep(700 * (attempt + 1)); // transient: back off, retry same model
+      if (r.status === 404 || r.status === 400) break;
+      if (![429, 500, 503].includes(r.status)) throw new Error(last);
+      await sleep(600 * (attempt + 1));
     }
   }
   throw new Error(last || "LLM_FAILED");
@@ -49,6 +55,7 @@ async function callGemini(contents: any[]) {
 function numbersIn(s: string) { return (s.match(/\d[\d,]*\.?\d*/g) ?? []).map((x) => x.replace(/,/g, "")).filter((x) => x && x !== "."); }
 
 export async function runChat(history: Msg[], asOf: string) {
+  const deadline = Date.now() + 42000; // whole request incl. tool loop; route limit is 50s
   const proposals: Proposal[] = [];
   const toolLog: { name: string; args: unknown }[] = [];
   const evidence: string[] = [];
@@ -56,8 +63,8 @@ export async function runChat(history: Msg[], asOf: string) {
   contents[contents.length - 1].parts[0].text += `\n\n[UI context: selected as-of date = ${asOf}]`;
   try {
     let model = "";
-    for (let step = 0; step < 7; step++) {
-      const { data, model: used } = await callGemini(contents);
+    for (let step = 0; step < 6; step++) {
+      const { data, model: used } = await callGemini(contents, deadline);
       model = used;
       const content = data.candidates?.[0]?.content;
       if (!content?.parts) throw new Error("EMPTY");
