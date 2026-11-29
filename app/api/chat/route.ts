@@ -1,12 +1,25 @@
-import { listEdits } from "@/lib/store";
-import { seed, validDate } from "@/lib/service";
-import { trend, outlook } from "@/lib/engine";
+import { runChat } from "@/lib/chat";
+import { validDate } from "@/lib/service";
+
 export const dynamic = "force-dynamic";
-export async function GET(req: Request) {
-  const q = new URL(req.url).searchParams;
-  const asOf = validDate(q.get("asOf"));
-  const edits = await listEdits();
-  const showUp = Math.min(95, Math.max(40, Number(q.get("showUp") ?? 77))) / 100;
-  const walkIns = Math.max(0, Math.min(1000, Number(q.get("walkIns") ?? 125)));
-  return Response.json({ trend: trend(seed, edits, asOf), outlook: outlook(seed, edits, asOf, showUp, walkIns) });
+export const maxDuration = 50;
+
+export async function POST(req: Request) {
+  try {
+    const b = await req.json();
+    const history = Array.isArray(b.messages)
+      ? b.messages
+          .filter((m: any) => m && typeof m.text === "string" && (m.role === "user" || m.role === "assistant"))
+          .map((m: any) => ({ role: m.role, text: String(m.text).slice(0, 1600) }))
+      : [];
+    if (!history.length || history[history.length - 1].role !== "user") {
+      return Response.json({ error: "No user message" }, { status: 400 });
+    }
+    return Response.json(await runChat(history, validDate(b.asOf)));
+  } catch (error: any) {
+    return Response.json(
+      { error: "CHAT_ROUTE_ERROR", detail: String(error?.message ?? error), reply: "The chat request could not be processed. Please try again." },
+      { status: 500 },
+    );
+  }
 }
