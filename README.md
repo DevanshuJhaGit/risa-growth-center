@@ -83,7 +83,7 @@ All numbers in this document are reproduced by one script, `part_a_analysis.py`,
 | Slide 2: five ranked strategies, contribution, budget, timeline, tests, KPIs, framework, rejected ideas | Sections 10, 11 |
 | Slide 3: variables, early signals, thresholds, actions, dashboard and AI role | Sections 12, 13 |
 | README: research, assumptions, calculations, sources, framework, setup, tools, limitations | Whole document |
-| Part 2: dashboard, management tool, AI analyst | Section 16 (live link: LIVE_URL) |
+| Part 2: dashboard, management tool, AI analyst | Section 16 (live link: https://risa-growth-center-mauve.vercel.app) |
 
 ---
 
@@ -603,7 +603,7 @@ The university enrolment and college counts differ between sources and years; I 
 
 ## 16. Part 2 (Part B) — Growth Center
 
-**Live app:** LIVE_URL · **Code:** https://github.com/DevanshuJhaGit/risa-growth-center · **Slides:** `slides/` (PDF and editable PPTX)
+**Live app:** https://risa-growth-center-mauve.vercel.app · **Code:** https://github.com/DevanshuJhaGit/risa-growth-center · **Slides:** `slides/` (PDF and editable PPTX)
 
 A working command center for CampusFest 2025: analytics dashboard, campaign and task manager, and an embedded AI analyst. It runs on the same cleaned dataset as this strategy, so its numbers match the slides: 3,625 identified, 2,800 registered, 2,500 confirmed, 2,050 verified attendees, 77.0% show-up, ₹274,000 spend, ₹133.66 per verified attendee (checked by automated tests).
 

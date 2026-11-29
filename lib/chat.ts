@@ -102,16 +102,19 @@ export async function runChat(history: Msg[], asOf: string) {
     }
     throw new Error("TOO_MANY_STEPS");
   } catch (e: any) {
-    return { ...(await fallback(history[history.length - 1]?.text ?? "", asOf)), proposals, tools: toolLog, model: "rule-based fallback", error: String(e?.message ?? e) };
+    const reason = String(e?.message ?? e);
+    return { ...(await fallback(asOf, reason === "NO_KEY")), proposals, tools: toolLog, model: "rule-based fallback", error: reason };
   }
 }
 
 // No-LLM fallback: deterministic summary from the same engine so the app never goes dark.
-async function fallback(q: string, asOf: string) {
+async function fallback(asOf: string, noKey: boolean) {
   const m = await metricsFor(asOf);
   const f = m.funnel;
   const lines = [
-    `The AI model did not finish this request in time, so this is a rule-based data summary (same engine), as of ${m.asOf}. Please retry for the full analysis.`,
+    noKey
+      ? `The AI analyst is not configured on this server (no GEMINI_API_KEY), so this is a rule-based data summary from the same engine, as of ${m.asOf}.`
+      : `The AI model did not finish this request in time, so this is a rule-based data summary (same engine), as of ${m.asOf}. Please retry for the full analysis.`,
     `Identified ${f.identified}, registered ${f.registered}, confirmed ${f.confirmed}, verified attendees ${f.verified}${f.showUpPct !== null ? `, show-up ${f.showUpPct}%` : ""}. Spend Rs ${m.money.spend.toLocaleString("en-IN")}${m.money.cpvea ? `, cost per verified attendee Rs ${m.money.cpvea}` : ""}.`,
     ...m.channels.map((c) => `${c.name}: spend Rs ${c.spend}, verified ${c.verified}${c.showUp !== null ? `, show-up ${c.showUp}%` : ""}${c.cpvea ? `, Rs ${c.cpvea}/attendee` : ""} → ${c.verdict}`),
   ];
