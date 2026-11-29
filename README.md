@@ -629,7 +629,8 @@ Gemini (via the Gemini API) with function calling over deterministic tools. The 
 - **Follow-ups:** conversation history is kept ("And what about Creators?") and survives a page refresh in the same browser.
 - **Uncertainty:** before answering about data that may not exist, it calls `data_coverage`. For revenue, college, demographics, feedback, creative-level results or contact details it says the data cannot answer and offers the closest available metric.
 - **Safety:** text in tool results is treated as data, not instructions; there is no tool that deletes or edits data.
-- **Reliability:** retries with backoff and rotates through fallback models within a time budget. If Gemini is unavailable it returns a rule-based summary from the same data and says so.
+- **Self-correction:** before replying, the server checks the answer. If the user asked what to do and no task was drafted, or the answer contains a figure that is not in any tool result, the draft goes back to the model once with the specific rule it broke. In live testing this fixed a recomputed show-up rate (73.1%, verified ÷ registered) back to the defined 77% and added the missing task draft.
+- **Reliability:** uses the fast `gemini-flash-lite-latest` first, retries an overloaded model once, then rotates through fallback models within a 52-second budget. If Gemini is unavailable it returns a rule-based summary from the same data and says why (no key configured, or model unavailable).
 
 **One complete workflow (demonstrated in the app):** ask "Why is show-up low, and what should we do?" → the analyst reads the snapshot and shows Paid Social and Creator Partners as the no-show pools → proposes a reconfirmation task (owner, deadline, campaign, supporting numbers) → the user confirms → the task appears under Execution and in the change log → ask a follow-up or run a budget what-if.
 
