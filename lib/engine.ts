@@ -1,0 +1,225 @@
+// Pure metrics engine: compute(seed, edits, asOfDate) -> metrics. No I/O, no randomness.
+// All timestamps are naive IST strings "YYYY-MM-DD HH:MM:SS" so lexicographic compare == chronological.
+
+export type Seed = {
+  event: { name: string; start: string; end: string; historyEnd: string };
+  rawCounts: Record<string, [number, number]>;
+  campaigns: { id: string; name: string; channel: string; owner: string; start: string; end: string }[];
+  targets: { at: string; identified: number; registrations: number; visitors: number; budget: number; version: string }[];
+  people: [string, string, string, string, string | null][]; // id,type,firstSeen,source,campaign
+  regs: [string, string, string, string][]; // regId, person, campaign, registeredAt
+  hist: [string, string, string][]; // regId,status,effectiveAt
+  checkins: [string, string | null, string | null, string, string, string][]; // person,reg,campaign,at,result,verification
+  daily: [string, string, number, number, number, number, number, number][]; // campaign,date,impr,clicks,reach,sessions,starts,spend
+  interactions: [string, string, string][]; // person,at,type
+};
+
+export type Edit =
+  | { id: number; type: "spend"; campaign: string; date: string; amount: number; note?: string }
+  | { id: number; type: "reg_status"; registrationId: string; status: "interested" | "confirmed" | "waitlisted" | "cancelled"; at: string }
+  | { id: number; type: "checkin"; registrationId: string; at: string; result: "admitted" | "denied" };
+
+export const cutoff = (d: string) => `${d} 23:59:59`;
+const pct = (a: number, b: number) => (b > 0 ? a / b : null);
+const round = (n: number | null, d = 1) => (n === null ? null : Math.round(n * 10 ** d) / 10 ** d);
+
+export type Verdict = "scale" | "hold" | "change" | "stop" | "insufficient";
+const rank: Record<Verdict, number> = { scale: 0, hold: 1, change: 2, stop: 3, insufficient: -1 };
+const worse = (a: Verdict, b: Verdict) => (rank[a] >= rank[b] ? a : b);
+
+// Part A thresholds (slide 3). Lower-is-better cost rules and higher-is-better show-up rules.
+function costVerdict(v: number | null, scale: number, change: number): Verdict {
+  if (v === null) return "insufficient";
+  return v <= scale ? "scale" : v <= change ? "change" : "stop";
+}
+function showVerdict(v: number | null): Verdict {
+  if (v === null) return "insufficient";
+  return v >= 0.68 ? "scale" : v >= 0.62 ? "change" : "stop";
+}
+
+export function compute(seed: Seed, edits: Edit[], asOfDate: string) {
+  const cut = cutoff(asOfDate);
+  const preEvent = cut < seed.event.start;
+
+  const person = new Map(seed.people.map((p) => [p[0], p]));
+  const isExt = (id: string) => person.get(id)?.[1] === "external";
+  const regInfo = new Map(seed.regs.map((r) => [r[0], r]));
+
+  // ---- identified (external, first seen by cutoff)
+  const identified = seed.people.filter((p) => p[1] === "external" && p[2] <= cut);
+  const identCampaign = identified.filter((p) => p[3] === "campaign");
+  const walkinsSeen = identified.filter((p) => p[3] === "walk_in");
+
+  // ---- registrations & latest status as-of (history + overlay edits)
+  const events = new Map<string, [string, string][]>();
+  for (const [rid, st, at] of seed.hist) if (at <= cut) (events.get(rid) ?? events.set(rid, []).get(rid)!).push([at, st]);
+  for (const e of edits) if (e.type === "reg_status" && e.at <= cut) (events.get(e.registrationId) ?? events.set(e.registrationId, []).get(e.registrationId)!).push([e.at, e.status]);
+  const latest = new Map<string, string>();
+  for (const [rid, arr] of events) {
+    let best = arr[0];
+    for (const x of arr) if (x[0] >= best[0]) best = x; // stable: later (or equal, later-in-list) wins
+    latest.set(rid, best[1]);
+  }
+  const regs = seed.regs.filter((r) => isExt(r[1]) && r[3] <= cut);
+  const statusOf = (rid: string) => latest.get(rid) ?? "interested";
+
+  // ---- verified attendees: admitted AND verified, once per person, external only
+  const verifiedPeople = new Map<string, string | null>(); // person -> campaign (null for walk-in)
+  const denied = new Set<string>();
+  let pendingGate = 0;
+  for (const [pid, rid, camp, at, result, ver] of seed.checkins) {
+    if (at > cut || !isExt(pid)) continue;
+    if (result === "admitted" && ver === "verified") verifiedPeople.set(pid, rid ? person.get(pid)?.[4] ?? camp : null);
+    else if (result === "denied") denied.add(pid);
+    else if (result === "pending") pendingGate++;
+  }
+  for (const e of edits) {
+    if (e.type !== "checkin" || e.at > cut) continue;
+    const r = regInfo.get(e.registrationId);
+    if (!r) continue;
+    if (e.result === "admitted") verifiedPeople.set(r[1], person.get(r[1])?.[4] ?? r[2]);
+  }
+  const verifiedReg = [...verifiedPeople.entries()].filter(([, c]) => c !== null);
+  const verifiedWalk = verifiedPeople.size - verifiedReg.length;
+
+  // ---- spend (net ledger incl. credits) as-of
+  const spendBy: Record<string, number> = {};
+  for (const [c, d, , , , , , s] of seed.daily) if (d <= asOfDate) spendBy[c] = (spendBy[c] ?? 0) + s;
+  for (const e of edits) if (e.type === "spend" && e.date <= asOfDate) spendBy[e.campaign] = (spendBy[e.campaign] ?? 0) + e.amount;
+  const spend = Object.values(spendBy).reduce((a, b) => a + b, 0);
+
+  // ---- counts
+  const registered = regs.length;
+  const confirmedRegs = regs.filter((r) => statusOf(r[0]) === "confirmed");
+  const confirmed = confirmedRegs.length;
+  const verifiedTotal = verifiedPeople.size;
+  const showUp = preEvent ? null : pct(verifiedReg.length, confirmed);
+  const noShows = preEvent ? null : confirmed - verifiedReg.length;
+
+  // ---- targets in force
+  const tgt = [...seed.targets].filter((t) => t.at <= cut).pop() ?? seed.targets[0];
+
+  // ---- channels
+  const channels = seed.campaigns.map((c) => {
+    const ident = identCampaign.filter((p) => p[4] === c.id).length;
+    const cr = regs.filter((r) => person.get(r[1])?.[4] === c.id);
+    const conf = cr.filter((r) => statusOf(r[0]) === "confirmed");
+    const ver = verifiedReg.filter(([, cc]) => cc === c.id).length;
+    const sp = spendBy[c.id] ?? 0;
+    const su = preEvent ? null : pct(ver, conf.length);
+    const cpl = ident ? sp / ident : null;
+    const cpvea = !preEvent && ver ? sp / ver : null;
+    // Part A thresholds: digital (C02,C03) on cost per attendee + show-up; referrals on cost per attendee; proven channels on cost per lead.
+    let verdict: Verdict = "insufficient";
+    let rule = "";
+    if (c.id === "C02" || c.id === "C03") {
+      verdict = worse(costVerdict(cpvea, 150, 250), showVerdict(su));
+      rule = "Digital: cost/attendee ≤₹150 scale, ≤₹250 change, >₹250 stop; show-up ≥68% scale, ≥62% change, <62% stop (worse of the two)";
+    } else if (c.id === "C05") {
+      verdict = costVerdict(cpvea, 100, 150);
+      rule = "Referrals: cost/attendee ≤₹100 scale, ≤₹150 change, >₹150 stop";
+    } else {
+      verdict = costVerdict(cpl, 90, 140);
+      rule = "Proven channel: cost/lead ≤₹90 scale, ≤₹140 change, >₹140 stop";
+    }
+    if (sp <= 0 && ident === 0) verdict = "insufficient";
+    return {
+      id: c.id, name: c.name, channel: c.channel, owner: c.owner,
+      spend: sp, identified: ident, registered: cr.length, confirmed: conf.length, verified: ver,
+      showUp: round(su === null ? null : su * 100), cpl: round(cpl), cpvea: round(cpvea),
+      regRate: round(pct(cr.length, ident) === null ? null : pct(cr.length, ident)! * 100),
+      noShows: preEvent ? null : conf.length - ver, verdict, rule,
+    };
+  });
+
+  // ---- leak pools
+  const regPersons = new Set(regs.map((r) => r[1]));
+  const sig = new Map<string, Set<string>>();
+  for (const [pid, at, t] of seed.interactions) if (at <= cut) (sig.get(pid) ?? sig.set(pid, new Set()).get(pid)!).add(t);
+  const never = identCampaign.filter((p) => !regPersons.has(p[0]));
+  let warm = 0, opted = 0;
+  const warmSet = ["registration_start", "brochure_download", "nurture_email_clicked", "event_question_submitted"];
+  for (const p of never) {
+    const s = sig.get(p[0]) ?? new Set<string>();
+    if (s.has("opted_out")) opted++;
+    else if (warmSet.some((w) => s.has(w))) warm++;
+  }
+  const count = (st: string) => regs.filter((r) => statusOf(r[0]) === st).length;
+  const deniedNotAdmitted = [...denied].filter((p) => !verifiedPeople.has(p)).length;
+  const leaks = {
+    neverRegistered: never.length, warmRecoverable: warm, optedOutExcluded: opted,
+    waitlisted: count("waitlisted"), cancelled: count("cancelled"), pendingInterested: count("interested"),
+    gateDeniedNotAdmitted: deniedNotAdmitted, gatePendingEvents: pendingGate,
+  };
+
+  // ---- anonymous daily marketing (never mixed with identified people)
+  let impr = 0, clicks = 0, sessions = 0, starts = 0, flagged = 0;
+  for (const [, d, i, c, , s, st] of seed.daily) if (d <= asOfDate) { impr += i; clicks += c; sessions += s; starts += st; if (s > c) flagged++; }
+  const anonymous = {
+    impressions: impr, clicks, landingSessions: sessions, registrationStarts: starts, rowsFlaggedSessionsGtClicks: flagged,
+    ctr: round(pct(clicks, impr) === null ? null : pct(clicks, impr)! * 100, 2),
+  };
+
+  // ---- series for charts (daily cumulative)
+  const days: string[] = [];
+  for (let t = Date.parse(seed.event.historyEnd.slice(0, 10) + "T00:00:00Z"), i = 0; i < 0; i++) days.push("");
+  const cumIdent: Record<string, number> = {};
+  for (const p of seed.people) if (p[1] === "external" && p[3] === "campaign" && p[2] <= cut) { const d = p[2].slice(0, 10); cumIdent[d] = (cumIdent[d] ?? 0) + 1; }
+
+  return {
+    asOf: asOfDate, preEvent, definitions: DEFINITIONS,
+    funnel: {
+      identified: identified.length, identifiedCampaign: identCampaign.length, walkIns: walkinsSeen.length,
+      registered, confirmed, verifiedRegistered: verifiedReg.length, verifiedWalkIns: verifiedWalk, verified: verifiedTotal,
+      showUpPct: round(showUp === null ? null : showUp * 100), noShows,
+      identToRegPct: round(pct(registered, identCampaign.length)! * 100),
+      regToConfPct: round(pct(confirmed, registered)! * 100),
+    },
+    money: {
+      spend, cpvea: round(!preEvent && verifiedTotal ? spend / verifiedTotal : null, 2),
+      cpveaCampaignAttributed: round(!preEvent && verifiedReg.length ? spend / verifiedReg.length : null, 2),
+      budget: tgt.budget, budgetUsedPct: round((spend / tgt.budget) * 100),
+    },
+    targets: {
+      version: tgt.version, effectiveAt: tgt.at,
+      identified: { goal: tgt.identified, actual: identCampaign.length + walkinsSeen.length, pct: round(((identCampaign.length + walkinsSeen.length) / tgt.identified) * 100) },
+      registrations: { goal: tgt.registrations, actual: registered, pct: round((registered / tgt.registrations) * 100) },
+      budget: { goal: tgt.budget, actual: spend, pct: round((spend / tgt.budget) * 100) },
+    },
+    channels, leaks, anonymous,
+    dataQuality: {
+      dedupedRows: Object.fromEntries(Object.entries(seed.rawCounts).map(([k, v]) => [k, { raw: v[0], unique: v[1], removed: v[0] - v[1] }])),
+      internalExcluded: seed.people.filter((p) => p[1] !== "external").length,
+      note: "Anonymous daily metrics are aggregates and are kept separate from identified people.",
+    },
+  };
+}
+
+export type Metrics = ReturnType<typeof compute>;
+
+export const DEFINITIONS: Record<string, string> = {
+  identified: "External people first seen by the as-of date (campaign-sourced + walk-ins). Internal, staff and test records excluded.",
+  registered: "External people with a registration on or before the as-of date, any status.",
+  confirmed: "Registrations whose latest status version at the as-of date is 'confirmed'.",
+  verified: "External people with at least one check-in that is admitted AND verified, counted once per person (includes walk-ins).",
+  showUp: "Registered attendees verified at the gate ÷ confirmed registrations. Not defined before the event starts.",
+  spend: "Net marketing ledger up to the as-of date, including credit/refund rows (can be negative).",
+  cpvea: "Spend ÷ verified attendees (cost per verified external attendee).",
+  attribution: "Single-touch: a person belongs to the first campaign that identified them. Walk-ins have no campaign.",
+};
+
+// Part A projection model: V = V0 * (S/S0)^beta; scaling-up channels use beta_up, cutting uses beta_down.
+export function projectShift(m: Metrics, from: string, to: string, amount: number) {
+  const f = m.channels.find((c) => c.id === from), t = m.channels.find((c) => c.id === to);
+  if (!f || !t) return { error: "Unknown campaign id" };
+  if (!f.verified || !t.verified || f.spend <= 0 || t.spend <= 0) return { error: "Needs verified attendees and spend on both channels (not available before the event)." };
+  if (amount >= f.spend) return { error: "Cannot move more than the source channel's spend." };
+  const down = f.verified * (((f.spend - amount) / f.spend) ** 0.5 - 1);
+  const up = (b: number) => t.verified * (((t.spend + amount) / t.spend) ** b - 1);
+  const lo = down + up(0.4), mid = down + up(0.55), hi = down + up(0.8);
+  return {
+    assumptions: "Per-channel power law V=V0*(S/S0)^β from Part A; β_down=0.5, β_up 0.4 / 0.55 / 0.8. Directional estimate, not a forecast.",
+    from: { id: from, change: Math.round(down) }, to: { id: to, low: Math.round(up(0.4)), base: Math.round(up(0.55)), high: Math.round(up(0.8)) },
+    netVerifiedAttendees: { low: Math.round(lo), base: Math.round(mid), high: Math.round(hi) },
+  };
+}
