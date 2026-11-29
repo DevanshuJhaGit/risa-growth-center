@@ -18,8 +18,10 @@ HARD RULES
 DECISION FRAMEWORK (Part A thresholds, already applied in get_channels verdicts): proven channels judged on cost per lead (<=Rs90 scale, <=Rs140 change, >Rs140 stop); digital on cost per verified attendee (<=150/<=250/>250) and show-up (>=68%/62-68%/<62%); referrals on cost per attendee (<=100/<=150/>150). Budget cap Rs 3,00,000. Prefer moving money to the strongest channel at the weekly review.
 Campaign ids: ${seed.campaigns.map((c) => `${c.id}=${c.name}`).join(", ")}. Task owners: ${OWNERS.join(", ")}.`;
 
-const DEFAULT_MODEL = "gemini-2.5-flash";
-const REQUEST_TIMEOUT_MS = 14_000;
+const DEFAULT_MODEL = "gemini-3.8-flash";
+// Gemini 3.8 Flash can need more than 14 seconds on a cold or busy request.
+// Keep a bounded per-call timeout while leaving room inside the route budget.
+const REQUEST_TIMEOUT_MS = 22_000;
 const TOTAL_BUDGET_MS = 43_000;
 
 function modelCandidates() {
@@ -45,7 +47,10 @@ async function callGemini(contents: any[], timeoutMs: number) {
           systemInstruction: { parts: [{ text: SYSTEM }] },
           contents,
           tools: [{ functionDeclarations: declarations }],
-          generationConfig: { temperature: 0.2, maxOutputTokens: 900 },
+          generationConfig: {
+            maxOutputTokens: 1200,
+            thinkingConfig: { thinkingLevel: "LOW" },
+          },
         }),
         signal: controller.signal,
       });
@@ -106,7 +111,7 @@ export async function runChat(history: Msg[], asOf: string) {
         toolLog.push({ name, args });
         const result = await runTool(name, args ?? {}, asOf, proposals);
         evidence.push(JSON.stringify(result));
-        return { functionResponse: { name, response: { result } } };
+        return { functionResponse: { id: c.functionCall.id, name, response: { result } } };
       }));
       contents.push({ role: "user", parts: results });
     }
