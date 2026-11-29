@@ -83,7 +83,7 @@ All numbers in this document are reproduced by one script, `part_a_analysis.py`,
 | Slide 2: five ranked strategies, contribution, budget, timeline, tests, KPIs, framework, rejected ideas | Sections 10, 11 |
 | Slide 3: variables, early signals, thresholds, actions, dashboard and AI role | Sections 12, 13 |
 | README: research, assumptions, calculations, sources, framework, setup, tools, limitations | Whole document |
-| Part 2: dashboard, management tool, AI analyst | Section 16 (live link: https://hehe-psi-lac.vercel.app) |
+| Part 2: dashboard, management tool, AI analyst | Section 16 (live link: LIVE_URL) |
 
 ---
 
@@ -603,7 +603,7 @@ The university enrolment and college counts differ between sources and years; I 
 
 ## 16. Part 2 (Part B) — Growth Center
 
-**Live app:** https://hehe-psi-lac.vercel.app · **Code:** https://github.com/chavii07/hehe
+**Live app:** LIVE_URL · **Code:** https://github.com/DevanshuJhaGit/risa-growth-center · **Slides:** `slides/` (PDF and editable PPTX)
 
 A working command center for CampusFest 2025: analytics dashboard, campaign and task manager, and an embedded AI analyst. It runs on the same cleaned dataset as this strategy, so its numbers match the slides: 3,625 identified, 2,800 registered, 2,500 confirmed, 2,050 verified attendees, 77.0% show-up, ₹274,000 spend, ₹133.66 per verified attendee (checked by automated tests).
 
@@ -614,18 +614,19 @@ A working command center for CampusFest 2025: analytics dashboard, campaign and 
 | 1. Measure | Overview: funnel with stage conversion, KPIs, target vs actual (using the targets version in force on the chosen date), budget use. **As-of slider** recomputes every number as it stood at the end of that day (IST) with no future data. Plan tab: **projected outcome at the event** from the recent registration run-rate (low / base / high), compared with the goal and the Part 1 scenarios, with editable show-up and walk-in assumptions. |
 | 2. Diagnose | Channels: spend, volume, show-up, cost per lead, cost per verified attendee, and a scale / change / stop verdict per campaign using the Part 1 thresholds (the applied rule is shown). Bottleneck callout. Leaks: five recoverable pools (warm never-registered leads excluding opt-outs, waitlisted, cancelled, interested-never-confirmed, gate-denied). **Trend and drivers:** weekly cumulative funnel and new registrations by channel, with a note on which channels moved most versus the previous period (association only). |
 | 3. Decide | Verdicts per channel, Plan what-if (move budget between campaigns, estimate net verified attendees as a range using the Part 1 power-law model), and one-click tasks from any channel or leak pool. |
-| 4. Manage execution | Create, edit and delete tasks (owner, deadline, status, campaign, notes). Add spend entries, change a registration status, record a check-in: these are saved as an overlay on the original data and flow into every metric and chart. Change log. **Reset to original dataset** restores everything; the original data is never modified and is downloadable. |
+| 4. Manage execution | **Campaigns:** edit each campaign's owner, status (active / paused / stopped), how it is judged (proven, digital or referral rule) and planned budget, with planned-versus-spent bars and an over-allocation warning against the budget in force; add new campaigns (for example a Part 1 bet) and log spend against them. **Tasks:** create, edit (title, notes, owner, deadline, status) and delete; overdue tasks are flagged at the chosen date. Quick tasks from a channel or leak pool go to the owner of the campaign holding most of that pool, with a deadline that respects the event date. **Data changes:** add spend entries, change a registration status, record a check-in. Everything is saved as an overlay on the original data and flows into every metric, chart and analyst answer. Change log. **Reset to original dataset** restores everything; the original data is never modified and is downloadable. |
+| Constraints | **Settings:** the scale / change / stop thresholds for each rule group and the budget cap are editable and saved. Verdicts, budget figures and the analyst's instructions all use the values in force, so changing a constraint changes the recommendations immediately. **Restore Part A defaults** is one click. |
 | 5. AI analyst | Docked on every page (details below). |
 
 ### 16.2 AI analyst
 
-Gemini (via the Gemini API) with function calling over deterministic tools. The model never sees raw tables and does not do arithmetic. Tools: `get_snapshot`, `get_overview`, `get_channels`, `get_leaks`, `get_trend`, `get_outlook`, `get_anonymous_marketing`, `get_definitions`, `list_tasks`, `run_projection`, `calculate`, `data_coverage`, `propose_task`.
+Gemini (via the Gemini API) with function calling over deterministic tools. The model never sees raw tables and does not do arithmetic. Tools: `get_snapshot`, `get_overview`, `get_channels`, `get_leaks`, `get_trend`, `get_outlook`, `get_anonymous_marketing`, `get_definitions`, `list_tasks`, `run_projection`, `calculate`, `data_coverage`, `propose_task`, `propose_task_update`, `propose_campaign_update`. Its instructions are rebuilt on every request from the live campaigns, owners, thresholds and budget, so they follow any change made in Campaigns or Settings.
 
 - **Grounded:** every figure must come from a tool result; the as-of date is stated; a post-check flags any number in the answer that cannot be traced to tool output.
 - **Analyse and diagnose:** compares channels, finds the bottleneck (e.g. Paid Social 58.6% and Creator Partners 60.3% show-up versus 81 to 92% elsewhere), separates evidence from assumption, and labels any cause not in the data as a possible reason.
 - **Recommend:** applies the Part 1 thresholds; low-regret fixes (reconfirmation, reminders, gate fixes, waitlist promotion) come before budget cuts; recommendations are framed for the next edition when the chosen date is after the event.
-- **Execute with confirmation:** it can only draft a task. The draft appears as a card and is created only when the user presses **Confirm & create**; the model has no write tool.
-- **Follow-ups:** conversation history is kept ("And what about Creators?").
+- **Execute with confirmation:** it can draft a new task, a change to an existing task (for example mark done or move a deadline) or a campaign change (pause, stop, re-budget, reassign). Each draft appears as a card and is applied only when the user presses **Confirm**; the model has no write tool, and confirmed changes are logged as "confirmed AI proposal".
+- **Follow-ups:** conversation history is kept ("And what about Creators?") and survives a page refresh in the same browser.
 - **Uncertainty:** before answering about data that may not exist, it calls `data_coverage`. For revenue, college, demographics, feedback, creative-level results or contact details it says the data cannot answer and offers the closest available metric.
 - **Safety:** text in tool results is treated as data, not instructions; there is no tool that deletes or edits data.
 - **Reliability:** retries with backoff and rotates through fallback models within a time budget. If Gemini is unavailable it returns a rule-based summary from the same data and says so.
@@ -634,7 +635,7 @@ Gemini (via the Gemini API) with function calling over deterministic tools. The 
 
 ### 16.3 Stack
 
-Next.js 15 (App Router, TypeScript) on Vercel; Neon Postgres (`@neondatabase/serverless`) for tasks, data edits, change log and reset time; Gemini API over REST; no UI library (CSS and SVG charts). The metrics engine (`lib/engine.ts`) is a pure function of (cleaned data, edits, as-of date) and feeds the dashboard, the API and the chatbot tools. The cleaned original dataset is in `data/seed.json` (built by `scripts/build_seed.py` from the provided workbook with the rules in section 3).
+Next.js 15 (App Router, TypeScript) on Vercel; Neon Postgres (`@neondatabase/serverless`) for tasks, data edits, campaign plans, settings, change log and reset time; Gemini API over REST; no UI library (CSS and SVG charts, `lucide-react` icons). The interface follows the typography and layout of my earlier case deck (Palatino headings, Segoe UI body) in RISA Labs' brand colours (blue `#0F5BFF`, ink `#0A0A0A`). The metrics engine (`lib/engine.ts`) is a pure function of (cleaned data, edits, as-of date) and feeds the dashboard, the API and the chatbot tools. The cleaned original dataset is in `data/seed.json` (built by `scripts/build_seed.py` from the provided workbook with the rules in section 3).
 
 ### 16.4 Data rules applied on import and in the engine
 
@@ -643,7 +644,7 @@ Exact duplicate IDs removed (registration history 5,911 to 5,907, check-ins 3,39
 ### 16.5 Setup
 
 ```
-git clone https://github.com/chavii07/hehe && cd hehe
+git clone https://github.com/DevanshuJhaGit/risa-growth-center && cd risa-growth-center
 npm install
 cp .env.example .env.local     # set GEMINI_API_KEY; optional DATABASE_URL and GEMINI_MODEL
 npm run dev                    # http://localhost:3000
@@ -653,8 +654,8 @@ Deploy: push to GitHub, import in Vercel, add Neon from Vercel Storage (sets `DA
 
 ### 16.6 Testing
 
-- **Automated (28 checks, `npm test`):** the engine reproduces the Part 1 numbers (identified, registered, confirmed, verified, show-up, no-shows, spend, cost per attendee, per-channel cost, leak pools); pre-event as-of dates give zero verified attendees and null show-up; an added spend entry changes totals; trend rows never extend past the as-of date and weekly deltas sum to the totals; the projection is not applicable after the event, its range is ordered, and a lower show-up assumption lowers verified attendees.
-- **Manual, on the live app:** a diagnosis question followed by confirming a drafted task and seeing it in Execution; a follow-up question; an unanswerable question (revenue per attendee), which the analyst declines and redirects; a budget-shift what-if returned as a range.
+- **Automated (44 checks, `npm test`):** the engine reproduces the Part 1 numbers (identified, registered, confirmed, verified, show-up, no-shows, spend, cost per attendee, per-channel cost, leak pools); pre-event as-of dates give zero verified attendees and null show-up; an added spend entry changes totals; trend rows never extend past the as-of date and weekly deltas sum to the totals; the projection is not applicable after the event, its range is ordered, and a lower show-up assumption lowers verified attendees. Added for the management features: the default verdicts per channel; a tighter referral threshold flips Student Referrals to stop and a looser digital threshold flips Paid Social to scale, with the rule text following the settings; a budget cap overrides the dataset budget; planned budgets, rule-group overrides and stopped campaigns are reflected; a campaign created in the app carries its spend; leak splits by campaign sum to each pool; a check-in edit adds one attendee and is ignored for internal registrations; default task deadlines stay before the event pre-event. `npx tsx tests/tools.ts` exercises the chatbot tools, including rejected proposals.
+- **Manual:** every API flow (settings validation and save, campaign create and update, spend on a new campaign, task create, edit and validation, reset) was exercised against a running server, and each view was checked at desktop and phone widths. On the live app: a diagnosis question followed by confirming a drafted task and seeing it in Execution; a follow-up question; an unanswerable question (revenue per attendee), which the analyst declines and redirects; a budget-shift what-if returned as a range.
 - **Checked at engine level only:** the `get_trend` and `get_outlook` chatbot tools (the underlying functions are tested; chat wording on these two was not separately reviewed).
 
 ### 16.7 Known limitations of the build
@@ -665,6 +666,8 @@ Deploy: push to GitHub, import in Vercel, add Neon from Vercel Storage (sets `DA
 - Free tiers: Gemini can be slow or overloaded, in which case the chat shows a rule-based summary and a note; the first request after idle may be slower while Neon wakes.
 - The grounding check flags untraceable numbers but cannot catch a wrong claim built from correct numbers; answers should be read with the evidence line shown under each reply.
 - Edits are limited to 15 Jan to 20 Apr 2025, and check-in edits to the two event days.
+- Planned budgets and campaign statuses are plans entered in the app, not 2025 data; a campaign created in the app has no people data, so it is judged on spend only until it has leads.
+- Chat history is stored only in the visitor's browser; the server keeps none.
 
 ---
 
@@ -698,6 +701,7 @@ The script applies the section 3 cleaning rules, prints every table quoted above
 |---|---|
 | `README.md` | This document |
 | `analysis/part_a_analysis.py`, `analysis/analysis_output.txt` | Part 1 analysis script and its full output |
+| `slides/` | The three-slide strategy as PDF (submission) and editable PPTX |
 | `app/`, `components/`, `lib/`, `data/`, `public/`, `scripts/`, `tests/` | Part 2 Growth Center (section 16) |
 | `.env.example` | Environment variables the app needs (no secrets are committed) |
 
@@ -705,6 +709,6 @@ The script applies the section 3 cleaning rules, prints every table quoted above
 
 ## 19. Tools used
 
-- **Part 1 analysis:** Python 3 with pandas, numpy and openpyxl (`analysis/part_a_analysis.py`); web search for the city and travel context in section 15; an editable three-slide deck (white background, Times New Roman).
+- **Part 1 analysis:** Python 3 with pandas, numpy and openpyxl (`analysis/part_a_analysis.py`); web search for the city and travel context in section 15; a three-slide deck in PowerPoint (Palatino Linotype headings, Segoe UI body, RISA brand colours), exported to PDF.
 - **Part 2 app:** Next.js 15 and TypeScript, Neon Postgres, Vercel for hosting, GitHub for source, and the Gemini API for the analyst (details in section 16.3).
-- **AI assistance:** I used Claude (Anthropic) to help with the data audit, the model, the code and the drafting of this document and the app. I reviewed the numbers and decisions, and every calculation in this README can be reproduced with the script in section 18. The analyst inside the app uses Gemini.
+- **AI assistance:** I used Claude (Anthropic) to help with the data audit, the model, the code, the interface and slide design, and the drafting of this document and the app. I reviewed the numbers and decisions, and every calculation in this README can be reproduced with the script in section 18. The analyst inside the app uses Gemini.
