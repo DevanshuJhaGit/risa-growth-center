@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import { ArrowUp, Check, Database, PanelRightClose, PenLine, AlertTriangle, MessageSquareText, Trash2 } from "lucide-react";
+import { ArrowUp, Check, Database, PanelRightClose, PenLine, AlertTriangle, Trash2 } from "lucide-react";
 import type { Proposal } from "@/lib/tools";
 
 type Draft = Proposal & { state?: "pending" | "applied" | "dismissed"; error?: string };
@@ -70,7 +70,7 @@ export default function Chat({ asOf, onChanged, open, onClose }: { asOf: string;
         {turns.length === 0 && (
           <div className="intro">
             <div className="note">Ask about the funnel, channels, show-up, leaks, budget or a what-if. It calls the same engine as the dashboard, shows which data it used, and says so when the data cannot answer</div>
-            <div className="sugg">{SUGGEST.map((q) => <button key={q} onClick={() => send(q)}><MessageSquareText size={16} strokeWidth={1.5} />{q}</button>)}</div>
+            <div className="sugg">{SUGGEST.map((q) => <button key={q} onClick={() => send(q)}>{q}</button>)}</div>
           </div>
         )}
         {turns.map((t, ti) => (

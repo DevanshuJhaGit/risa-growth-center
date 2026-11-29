@@ -44,13 +44,11 @@ export function Card({ title, meta, children, className = "" }: { title?: string
   );
 }
 
-export function Stat({ icon, label, value, sub, def }: { icon?: ReactNode; label: string; value: string; sub?: string; def?: string }) {
+export function Stat({ label, value, sub, def }: { label: string; value: string; sub?: string; def?: string }) {
   return (
     <div className="card stat" title={def}>
-      {icon && <div className="ico">{icon}</div>}
       <div className="label">{label}</div>
-      <div className="value">{value}</div>
-      {sub && <div className="sub">{sub}</div>}
+      <div className="figure"><div className="value">{value}</div>{sub && <div className="sub">{sub}</div>}</div>
     </div>
   );
 }

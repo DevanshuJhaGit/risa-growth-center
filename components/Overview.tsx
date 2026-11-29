@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
-import { Users, ClipboardCheck, Percent, Wallet, AlertTriangle } from "lucide-react";
+import { AlertTriangle } from "lucide-react";
 import { Card, Meter, PageHead, Stat, inr, inr2, num, pct, shortDate, type State } from "./ui";
 
 const START = Date.UTC(2025, 0, 15);
@@ -46,7 +46,9 @@ export function Timeline({ idx, setIdx, version, phase }: { idx: number; setIdx:
           const prev = i ? indexOf(rows[i - 1].date) : 0, cur = indexOf(r.date);
           if (cur <= prev) return null;
           const h = (r.newRegistrations / maxReg) * (base - 16);
-          return <rect key={r.date} x={x(prev) + 2} y={base - h} width={Math.max(2, x(cur) - x(prev) - 4)} height={h} rx={3} fill={r.date <= asOf ? "var(--blue)" : "#d9dde6"} opacity={r.date <= asOf ? 0.9 : 1} />;
+          // Accent only on the week that contains the as-of date; elapsed weeks soft blue, future weeks grey.
+          const current = rows[i - 1]?.date < asOf && asOf <= r.date || (i === 0 && asOf <= r.date);
+          return <rect key={r.date} x={x(prev) + 2} y={base - h} width={Math.max(2, x(cur) - x(prev) - 4)} height={h} rx={3} fill={current ? "var(--blue)" : r.date <= asOf ? "#c4d4ff" : "#e3e6ec"} />;
         })}
         <rect x={ev0} y={18} width={ev1 - ev0} height={base - 18} rx={3} fill="var(--ink)" />
         <text x={(ev0 + ev1) / 2} y={12} fontSize="12" textAnchor="middle" fill="var(--ink)" fontFamily="var(--mono)">Event</text>
@@ -67,7 +69,7 @@ export function Overview({ s, asOf, version, go }: { s: State; asOf: string; ver
   const worst = [...m.channels].filter((c) => c.noShows !== null).sort((a, b) => (b.noShows ?? 0) - (a.noShows ?? 0))[0];
   return (
     <>
-      <PageHead eyebrow="CampusFest 2025 · Mumbai · attendee growth" title="How the festival is filling" intro="Every person from first campaign touch to the festival gate, against the plan and the budget" />
+      <PageHead eyebrow="CampusFest 2025 · Mumbai · attendee growth" title={m.preEvent ? "How the festival is filling" : "How the festival filled"} intro="Every person from first campaign touch to the festival gate, against the plan and the budget" />
 
       <div className="hero enter">
         <div className="deep">
@@ -80,10 +82,10 @@ export function Overview({ s, asOf, version, go }: { s: State; asOf: string; ver
           <p>{m.money.cpveaCampaignAttributed ? `${inr2(m.money.cpveaCampaignAttributed)} counting only campaign-attributed attendees` : "Defined once the gate opens"}</p>
         </div>
         <div className="grid g2 stats">
-          <Stat icon={<Users size={18} strokeWidth={1.5} />} label="People identified" value={num(f.identified)} sub={`${num(f.identifiedCampaign)} through campaigns, ${num(f.walkIns)} walk-ins`} def={m.definitions.identified} />
-          <Stat icon={<ClipboardCheck size={18} strokeWidth={1.5} />} label="Registered" value={num(f.registered)} sub={`${pct(t.registrations.pct)} of the ${num(t.registrations.goal)} goal`} def={m.definitions.registered} />
-          <Stat icon={<Percent size={18} strokeWidth={1.5} />} label="Show-up" value={f.showUpPct === null ? "–" : f.showUpPct + "%"} sub={m.preEvent ? "Defined once the gate opens" : `${num(f.noShows)} of ${num(f.confirmed)} confirmed did not come`} def={m.definitions.showUp} />
-          <Stat icon={<Wallet size={18} strokeWidth={1.5} />} label="Spend, net" value={inr(m.money.spend)} sub={`${pct(m.money.budgetUsedPct)} of ${inr(m.money.budget)} budget`} def={m.definitions.spend} />
+          <Stat label="People identified" value={num(f.identified)} sub={`${num(f.identifiedCampaign)} through campaigns, ${num(f.walkIns)} walk-ins`} def={m.definitions.identified} />
+          <Stat label="Registered" value={num(f.registered)} sub={`${pct(t.registrations.pct)} of the ${num(t.registrations.goal)} goal`} def={m.definitions.registered} />
+          <Stat label="Show-up" value={f.showUpPct === null ? "–" : f.showUpPct + "%"} sub={m.preEvent ? "Defined once the gate opens" : `${num(f.noShows)} of ${num(f.confirmed)} confirmed did not come`} def={m.definitions.showUp} />
+          <Stat label="Spend, net" value={inr(m.money.spend)} sub={`${pct(m.money.budgetUsedPct)} of ${inr(m.money.budget)} budget`} def={m.definitions.spend} />
         </div>
       </div>
 
@@ -156,7 +158,7 @@ function Trends({ asOf, version }: { asOf: string; version: string }) {
   const d = useInsights(asOf, version);
   if (!d) return <Card title="Trend"><div className="note">Loading trend</div></Card>;
   const rows = d.trend.rows as any[]; const names: Record<string, string> = d.trend.channelNames;
-  const W = 560, H = 300, P = { l: 48, r: 12, t: 12, b: 28 };
+  const W = 560, H = 360, P = { l: 48, r: 12, t: 12, b: 28 };
   const maxY = Math.max(...rows.map((r) => r.identified), 1);
   const x = (i: number) => P.l + (rows.length <= 1 ? 0 : (i / (rows.length - 1)) * (W - P.l - P.r));
   const y = (v: number) => P.t + (1 - v / maxY) * (H - P.t - P.b);
@@ -187,16 +189,16 @@ function Trends({ asOf, version }: { asOf: string; version: string }) {
         {ins.latestPeriod ? (
           <>
             <div className="small" style={{ marginBottom: 16 }}><b className="num">{num(ins.newRegistrations)}</b> new registrations vs {num(ins.previousNewRegistrations)} the week before · net spend {inr(ins.newSpend)}</div>
-            <div className="list">
+            <div className="list compact">
               {latestByChannel.map(([id, v]) => (
                 <div key={id} className="lrow">
-                  <span className="name">{names[id]}{change[id] !== undefined && <span className="hint"> · {change[id] > 0 ? "+" : "−"}{num(Math.abs(change[id]))} vs prior week</span>}</span>
-                  <span className="val">{num(v)}</span>
+                  <span className="name">{names[id]}</span>
+                  <span className="val">{change[id] !== undefined && <span className="delta">{change[id] > 0 ? "+" : "−"}{num(Math.abs(change[id]))}</span>}{num(v)}</span>
                   <Meter value={Math.max(0, v)} max={maxCh} />
                 </div>
               ))}
             </div>
-            <p className="note" style={{ margin: "16px 0 0" }}>Association only: the data shows which channels moved, not why</p>
+            <p className="note" style={{ margin: "16px 0 0" }}>Grey figures are the change vs the prior week. Association only: the data shows which channels moved, not why</p>
           </>
         ) : <div className="note">Not enough history before this date</div>}
       </Card>
