@@ -309,4 +309,4 @@ To reproduce the analysis: `python analysis/part_a_analysis.py Attendee_Dataset.
 
 **Tools:** Python (pandas, numpy) for the analysis; PowerPoint for the slides; Next.js, Neon, Vercel and GitHub for the product; the Gemini API for the analyst.
 
-**AI assistance:** I used Claude (Anthropic) to help with the data audit, the model, the code, the design and the writing. I reviewed the numbers and decisions, and every figure can be reproduced with the analysis script.
+**AI assistance:** I used Claude (Anthropic) to help with the code: the Growth Center app, the analysis script and testing. I reviewed the numbers and decisions, and every figure can be reproduced with the analysis script.

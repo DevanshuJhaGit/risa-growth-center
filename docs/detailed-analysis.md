@@ -716,4 +716,4 @@ The script applies the section 3 cleaning rules, prints every table quoted above
 
 - **Part 1 analysis:** Python 3 with pandas, numpy and openpyxl (`analysis/part_a_analysis.py`); web search for the city and travel context in section 15; a three-slide deck in PowerPoint (Palatino Linotype headings, Segoe UI body, RISA brand colours), exported to PDF.
 - **Part 2 app:** Next.js 15 and TypeScript, Neon Postgres, Vercel for hosting, GitHub for source, and the Gemini API for the analyst (details in section 16.3).
-- **AI assistance:** I used Claude (Anthropic) to help with the data audit, the model, the code, the interface and slide design, and the drafting of this document and the app. I reviewed the numbers and decisions, and every calculation in this README can be reproduced with the script in section 18. The analyst inside the app uses Gemini.
+- **AI assistance:** I used Claude (Anthropic) to help with the code: the Growth Center app, the analysis script and testing. I reviewed the numbers and decisions, and every calculation in this README can be reproduced with the script in section 18. The analyst inside the app uses Gemini.
