@@ -8,6 +8,7 @@ export type Proposal = { title: string; owner: string; deadline: string; campaig
 const asOfProp = { type: "STRING", description: "Date YYYY-MM-DD between 2025-01-15 and 2025-04-20. Leave EMPTY: the UI-selected date is used. Only set if the user explicitly asks for another date." };
 
 const raw = [
+  { name: "get_snapshot", description: "ONE-CALL overview for diagnosis or summary questions: funnel, money, targets, all channels with verdicts, and leak pools, as of the selected date. Prefer this over calling get_overview + get_channels + get_leaks separately.", parameters: { type: "OBJECT", properties: { as_of: asOfProp } } },
   { name: "get_overview", description: "Funnel (identified, registered, confirmed, verified attendees, show-up, no-shows), spend, cost per verified attendee, targets vs actual and budget use as of a date.", parameters: { type: "OBJECT", properties: { as_of: asOfProp } } },
   { name: "get_channels", description: "Per-campaign table: spend, identified, registered, confirmed, verified, show-up %, cost per lead, cost per verified attendee, no-shows, and the scale/change/stop verdict with the threshold rule used.", parameters: { type: "OBJECT", properties: { as_of: asOfProp } } },
   { name: "get_leaks", description: "Recoverable leak pools: never-registered leads (warm count excludes opted-out), waitlisted, cancelled, pending-interested, gate denials not admitted.", parameters: { type: "OBJECT", properties: { as_of: asOfProp } } },
@@ -37,6 +38,7 @@ const COVERAGE = {
 export async function runTool(name: string, args: any, defaultAsOf: string, proposals: Proposal[]): Promise<unknown> {
   const asOf = validDate(args?.as_of ?? defaultAsOf);
   switch (name) {
+    case "get_snapshot": { const m = await metricsFor(asOf); return { asOf: m.asOf, preEvent: m.preEvent, funnel: m.funnel, money: m.money, targets: m.targets, channels: m.channels, leaks: m.leaks }; }
     case "get_overview": { const m = await metricsFor(asOf); return { asOf: m.asOf, preEvent: m.preEvent, funnel: m.funnel, money: m.money, targets: m.targets }; }
     case "get_channels": { const m = await metricsFor(asOf); return { asOf: m.asOf, preEvent: m.preEvent, channels: m.channels }; }
     case "get_leaks": { const m = await metricsFor(asOf); return { asOf: m.asOf, leaks: m.leaks }; }
